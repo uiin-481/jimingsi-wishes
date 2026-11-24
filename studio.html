@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>03 雞鳴寺 · 愿有回响 | 可视化编辑工作台</title>
+  <style>
+    @font-face {
+      font-family: 'JimingHand';
+      src: url('assets/fonts/handwriting.ttf') format('truetype');
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #170404;
+      --panel: #270707;
+      --card: #360b0a;
+      --border: rgba(235, 191, 102, 0.32);
+      --gold: #fae1a5;
+      --gold-mid: #dfaf52;
+      --text: #f7ead1;
+      --muted: rgba(247, 234, 209, 0.68);
+      --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    .studio-header {
+      height: 58px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: linear-gradient(90deg, #3c0908, #240505);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .studio-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      color: var(--gold);
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .studio-brand span.badge {
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(223, 175, 82, 0.14);
+      color: var(--gold);
+    }
+
+    .studio-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(54, 11, 10, 0.9);
+      color: var(--gold);
+      font-size: 12.5px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+    .btn:hover { border-color: var(--gold); background: rgba(94, 18, 16, 0.9); }
+
+    .btn-primary {
+      border-color: #ffe39e;
+      background: linear-gradient(135deg, #f3cf7a, #c78328);
+      color: #290605;
+      font-weight: 700;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-danger {
+      border-color: rgba(255, 130, 120, 0.45);
+      color: #ffb8b2;
+    }
+
+    .protocol-banner {
+      padding: 9px 18px;
+      background: #5b180b;
+      border-bottom: 1px solid rgba(255, 198, 102, 0.4);
+      font-size: 12.5px;
+      color: #ffe8ad;
+      display: none;
+    }
+    .protocol-banner.is-visible { display: block; }
+
+    .studio-workspace {
+      display: grid;
+      grid-template-columns: minmax(410px, 52%) 1fr;
+      height: calc(100vh - 58px);
+    }
+
+    @media (max-width: 980px) {
+      .studio-workspace {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      html, body { height: auto; }
+    }
+
+    /* 左侧编辑区 */
+    .editor-pane {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      min-height: 0;
+    }
+
+    .tabs-bar {
+      display: flex;
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(23, 4, 4, 0.55);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: rgba(66, 14, 12, 0.65);
+      color: var(--muted);
+      font-size: 12.5px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .tab-btn.is-active {
+      background: rgba(223, 175, 82, 0.22);
+      border-color: var(--gold-mid);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .editor-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px 28px;
+    }
+
+    .tab-pane { display: none; flex-direction: column; gap: 14px; }
+    .tab-pane.is-active { display: flex; }
+
+    .group-card {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px dashed rgba(235, 191, 102, 0.22);
+      padding-bottom: 8px;
+    }
+    .group-head h3 {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--gold);
+      font-family: var(--font-serif);
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 600px) {
+      .form-grid-2 { grid-template-columns: 1fr; }
+    }
+
+    label.fld {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(235, 191, 102, 0.3);
+      background: rgba(20, 4, 4, 0.72);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--gold-mid);
+      box-shadow: 0 0 0 2px rgba(223, 175, 82, 0.16);
+    }
+    textarea {
+      min-height: 70px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .photo-preview-box {
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 16 / 10.5;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1.5px solid var(--gold-mid);
+      background: #1a0404;
+    }
+    .photo-preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .row-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hint-text {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    /* 右侧实时预览区 */
+    .preview-pane {
+      display: flex;
+      flex-direction: column;
+      background: #110203;
+      min-height: 620px;
+    }
+
+    .preview-toolbar {
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(34, 6, 6, 0.85);
+      flex-wrap: wrap;
+    }
+
+    .preview-stage-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preview-viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow: auto;
+      background: radial-gradient(circle at 50% 45%, #320808, #100202);
+    }
+
+    #previewFrame {
+      width: 390px;
+      height: 760px;
+      max-height: 100%;
+      border: 2px solid rgba(235, 191, 102, 0.45);
+      border-radius: 26px;
+      background: #150304;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+      transition: width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
+    }
+    #previewFrame.is-desktop {
+      width: 100%;
+      height: 100%;
+      border-radius: 10px;
+    }
+
+    .studio-toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 90;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: #2f0807;
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+    .studio-toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <header class="studio-header">
+    <div class="studio-brand">
+      <span>03 雞鳴寺 · 愿有回响</span>
+      <span class="badge">可视化编辑工作台</span>
+    </div>
+    <div class="studio-actions">
+      <button type="button" id="btnSaveLocal" class="btn">保存本地草稿</button>
+      <button type="button" id="btnExportJson" class="btn">导出配置 JSON</button>
+      <label class="btn" title="导入 JSON 配置">
+        导入 JSON
+        <input type="file" id="inputImportJson" accept=".json,application/json" hidden>
+      </label>
+      <button type="button" id="btnResetDefault" class="btn btn-danger">恢复默认</button>
+      <a href="index.html" target="_blank" class="btn">新窗口打开主站 ↗</a>
+      <button type="button" id="btnExportZip" class="btn btn-primary">一键导出可部署 ZIP</button>
+    </div>
+  </header>
+
+  <div id="protocolWarning" class="protocol-banner">
+    检测到当前以本地文件协议（file://）打开。实时编辑与保存可正常使用，但浏览器安全策略会限制「一键导出可部署 ZIP」读取同目录静态文件。请双击根目录的 <strong>一键双击启动(Windows).bat</strong> 启动本地服务后再点击导出 ZIP！
+  </div>
+
+  <div class="studio-workspace">
+    <!-- 左侧 6 大标签编辑器 -->
+    <aside class="editor-pane">
+      <nav class="tabs-bar" aria-label="编辑分区">
+        <button type="button" class="tab-btn is-active" data-tab="meta">板面文案与落款</button>
+        <button type="button" class="tab-btn" data-tab="photo">留白框合照</button>
+        <button type="button" class="tab-btn" data-tab="pagoda">七层药师塔</button>
+        <button type="button" class="tab-btn" data-tab="wishes">愿笺其叁与回响</button>
+        <button type="button" class="tab-btn" data-tab="fortune">每日吉签题库</button>
+        <button type="button" class="tab-btn" data-tab="audio">音乐、模型与导出</button>
+      </nav>
+
+      <div class="editor-scroll">
+        <!-- 1. 板面文案与落款 -->
+        <section id="tab-meta" class="tab-pane is-active">
+          <div class="group-card">
+            <div class="group-head"><h3>PCB 板面文饰与落款</h3></div>
+            <div class="form-grid-2">
+              <label class="fld">网页标题 (title)<input type="text" data-meta="pageTitle"></label>
+              <label class="fld">顶部品牌字样<input type="text" data-meta="topBrand"></label>
+              <label class="fld">主标题<input type="text" data-meta="title"></label>
+              <label class="fld">英文副标<input type="text" data-meta="enTitle"></label>
+              <label class="fld">正题落款副标<input type="text" data-meta="subtitle"></label>
+              <label class="fld">寺门牌匾<input type="text" data-meta="plaqueText"></label>
+              <label class="fld">地点标识<input type="text" data-meta="location"></label>
+              <label class="fld">地理坐标<input type="text" data-meta="coords"></label>
+              <label class="fld">愿笺编号<input type="text" data-meta="wishCode"></label>
+              <label class="fld">底部日期与名字落款<input type="text" data-meta="signature"></label>
+              <label class="fld">朋友称呼<input type="text" data-meta="recipientName"></label>
+              <label class="fld">制作人署名<input type="text" data-meta="senderName"></label>
+            </div>
+            <label class="fld">第一幕风铃引导文案<input type="text" data-meta="tapHint"></label>
+          </div>
+        </section>
+
+        <!-- 2. 留白框合照 -->
+        <section id="tab-photo" class="tab-pane">
+          <div class="group-card">
+            <div class="group-head"><h3>背面留白框 · 拍立得合照</h3></div>
+            <p class="hint-text">对应实体电路板背面的白色矩形留白框。上传照片后会自动压缩至清晰且适合静态部署的大小，同时保留在导出的 ZIP 工程中。</p>
+            <div class="photo-preview-box">
+              <img id="studioPhotoPreview" src="" alt="留白框合照预览">
+            </div>
+            <div class="row-wrap">
+              <label class="btn btn-primary">
+                上传替换合照
+                <input type="file" id="inputStudioPhoto" accept="image/*" hidden>
+              </label>
+              <button type="button" id="btnStudioClearPhoto" class="btn">恢复默认手绘插画</button>
+            </div>
+            <label class="fld">拍立得手写注脚<input type="text" id="inputPhotoCaption"></label>
+            <label class="fld">拍摄日期 / 地点标签<input type="text" id="inputPhotoDate"></label>
+          </div>
+        </section>
+
+        <!-- 3. 七层药师塔 -->
+        <section id="tab-pagoda" class="tab-pane">
+          <div id="pagodaTiersEditor" style="display:flex;flex-direction:column;gap:12px;"></div>
+        </section>
+
+        <!-- 4. 愿笺其叁与三段回响 -->
+        <section id="tab-wishes" class="tab-pane">
+          <div id="wishSlipsEditor" style="display:flex;flex-direction:column;gap:12px;"></div>
+        </section>
+
+        <!-- 5. 每日吉签题库 -->
+        <section id="tab-fortune" class="tab-pane">
+          <div class="group-card">
+            <div class="group-head">
+              <h3>赛博鸡鸣寺 · 每日吉签池</h3>
+              <button type="button" id="btnAddFortune" class="btn btn-primary">+ 新增一支吉签</button>
+            </div>
+            <p class="hint-text">朋友日常每次再碰这块 NFC 纪念板都可以摇一摇抽签。建议全部放「上上签」与「大吉」，把你们的内部梗和温柔鼓励藏在解签里。</p>
+          </div>
+          <div id="fortunesEditor" style="display:flex;flex-direction:column;gap:12px;"></div>
+        </section>
+
+        <!-- 6. 背景音乐与导出部署 -->
+        <section id="tab-audio" class="tab-pane">
+          <div class="group-card">
+            <div class="group-head"><h3>背景音乐与声效</h3></div>
+            <div class="form-grid-2">
+              <label class="fld">默认开启背景音乐
+                <select id="selBgmEnabled">
+                  <option value="true">开启（轻触风铃后自动淡入播放）</option>
+                  <option value="false">关闭（仅保留风铃与点赞音效）</option>
+                </select>
+              </label>
+              <label class="fld">开启风铃/点灯/盖章音效
+                <select id="selSfxEnabled">
+                  <option value="true">开启</option>
+                  <option value="false">静音</option>
+                </select>
+              </label>
+            </div>
+            <label class="fld">曲目名称<input type="text" id="inputBgmTitle"></label>
+            <label class="fld">背景音乐音量 (<span id="lblBgmVol">36%</span>)
+              <input type="range" id="rangeBgmVol" min="0" max="1" step="0.02">
+            </label>
+            <div class="row-wrap">
+              <label class="btn">
+                替换背景音乐 (.mp3 / .ogg / .m4a)
+                <input type="file" id="inputBgmFile" accept="audio/*" hidden>
+              </label>
+              <button type="button" id="btnResetBgm" class="btn">恢复默认音乐</button>
+            </div>
+            <p class="hint-text" id="bgmFileStatus">当前音源：assets/media/bgm.ogg</p>
+          </div>
+
+          <div class="group-card">
+            <div class="group-head"><h3>3D 鸡鸣寺模型 (.glb)</h3></div>
+            <p class="hint-text">当前已内置优化瘦身后的真实鸡鸣寺微缩庭院模型（约 6.0 MB，手机秒开）。如你后续重做了新模型，可在此一键替换试看并打包进部署 ZIP（建议控制在 20 MB 以内）。</p>
+            <div class="row-wrap">
+              <label class="btn btn-primary">
+                替换自定义 .glb 模型
+                <input type="file" id="inputGlbFile" accept=".glb,model/gltf-binary" hidden>
+              </label>
+              <button type="button" id="btnResetGlb" class="btn">恢复默认鸡鸣寺模型</button>
+            </div>
+            <p class="hint-text" id="glbFileStatus">当前模型：assets/models/jiming-temple.glb</p>
+          </div>
+
+          <div class="group-card">
+            <div class="group-head"><h3>Cloudflare Pages 部署说明</h3></div>
+            <p class="hint-text">
+              1. 所有内容修改完后，点击右上角 <strong>「一键导出可部署 ZIP」</strong>。<br>
+              2. 工具会将你刚修改的文案、上传的合照与音乐直接烘焙进数据包 <code>jiming-data.js</code> 与 <code>assets/</code> 中。<br>
+              3. 将下载的 ZIP 直接拖入 Cloudflare Pages 创建项目即可上线，然后把线上网址写入鸡鸣寺 PCB 的 NFC 芯片里！
+            </p>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 右侧实时预览 -->
+    <section class="preview-pane" aria-label="实时预览">
+      <div class="preview-toolbar">
+        <div class="preview-stage-btns">
+          <button type="button" class="btn" data-jump="bell">第一幕·风铃</button>
+          <button type="button" class="btn" data-jump="pagoda">第二幕·药师塔</button>
+          <button type="button" class="btn" data-jump="wishes">第三幕·愿笺</button>
+          <button type="button" class="btn" data-jump="finale">第四幕·纪念卡</button>
+          <button type="button" class="btn" data-jump="fortune">彩蛋·吉签</button>
+        </div>
+        <button type="button" id="btnToggleDevice" class="btn">切换桌面宽屏预览</button>
+      </div>
+      <div class="preview-viewport">
+        <iframe id="previewFrame" src="index.html?preview=1" title="主站实时预览"></iframe>
+      </div>
+    </section>
+  </div>
+
+  <div id="studioToast" class="studio-toast"></div>
+
+  <script src="assets/vendor/jszip.min.js"></script>
+  <script src="jiming-data.js"></script>
+  <script src="jiming-studio.js"></script>
+</body>
+</html>

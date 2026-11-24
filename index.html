@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#2d0606">
+  <meta name="description" content="03 鸡鸣寺 · 愿有回响 · 心灯长明 3D 互动祈福纪念网站">
+  <title>03 雞鳴寺 · 愿有回响 | 心燈長明</title>
+  <link rel="stylesheet" href="jiming.css">
+</head>
+<body>
+  <!-- 全屏 3D 药师塔与和光同尘粒子舞台 -->
+  <div id="scene3d" aria-hidden="true"></div>
+  <div class="ambient-vignette" aria-hidden="true"></div>
+  <div id="transitionFlash" class="transition-flash" aria-hidden="true"></div>
+
+  <!-- 顶部导航栏 -->
+  <header class="topbar">
+    <div class="brand" id="topBrand" title="03 鸡鸣寺 · 心灯长明">
+      <span class="brand-dot"></span>
+      <span id="brandText">03 雞鳴寺 · 心燈長明</span>
+    </div>
+
+    <nav class="stage-nav" aria-label="阶段切换">
+      <button type="button" class="nav-pill is-active" data-stage="bell">风铃</button>
+      <button type="button" class="nav-pill" data-stage="pagoda">点塔</button>
+      <button type="button" class="nav-pill" data-stage="wishes">愿笺</button>
+      <button type="button" class="nav-pill" data-stage="finale">纪念卡</button>
+      <button type="button" class="nav-pill" data-stage="fortune">吉签</button>
+    </nav>
+
+    <div class="top-actions">
+      <button type="button" id="zenBtn" class="icon-pill" title="古寺听风白噪音" aria-pressed="false">
+        <span class="ico">🎐</span><span class="lbl">听风</span>
+      </button>
+      <button type="button" id="soundBtn" class="icon-pill is-on" title="背景音乐与铃声开关" aria-pressed="true">
+        <span class="ico">♫</span>
+      </button>
+      <button type="button" id="editBtn" class="icon-pill" title="编辑内容与导出网站">
+        <span class="ico">✎</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主交互舞台 -->
+  <main class="main-stage">
+    <!-- ========================================== -->
+    <!-- 第一幕：轻触许愿（叩响青铜风铃）              -->
+    <!-- ========================================== -->
+    <section id="stage-bell" class="stage-panel is-active" aria-label="第一幕 轻触许愿">
+      <div class="bell-hero">
+        <div class="plaque-wrap">
+          <div class="plaque-frame">
+            <img src="assets/img/lotus-top.png" alt="" class="lotus-top-art art-gold-on-red">
+            <div class="plaque-badge" id="plaqueText">鷄鳴香海</div>
+          </div>
+        </div>
+
+        <button type="button" id="bellTrigger" class="bell-interactive" aria-label="轻触风铃叩响许愿">
+          <!-- 呼应 PCB 铜线圈的几何光环 -->
+          <div class="pcb-coil-rings" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <div id="bellRipples" class="bell-ripples" aria-hidden="true"></div>
+          <img src="assets/img/incense.png" alt="" class="incense-art art-gold-on-red" aria-hidden="true">
+          <img src="assets/img/bell-white.png" alt="青铜风铃" class="bell-art art-white-screen">
+        </button>
+
+        <div class="bell-title-block">
+          <img src="assets/img/sub-tapwish.png" alt="轻触 许愿" class="tapwish-art art-gold-on-red">
+          <p class="tap-hint" id="bellTapHint">轻触风铃 · 或摇晃手机叩响许愿</p>
+          <p class="bell-subquote">「 风过铜铃响，一念起，药师塔心灯为你而明 」</p>
+        </div>
+
+        <div id="bellReturningActions" class="returning-actions" hidden>
+          <button type="button" id="btnRevisitCard" class="btn-ghost-gold">重温我的心灯纪念卡</button>
+          <button type="button" id="btnQuickFortune" class="btn-ghost-gold">摇一摇 · 今日吉签</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 第二幕：和光同尘（逐层点亮 3D 七层药师塔）     -->
+    <!-- ========================================== -->
+    <section id="stage-pagoda" class="stage-panel" aria-label="第二幕 点亮药师塔">
+      <div class="pagoda-overlay">
+        <div class="pagoda-top-meta">
+          <img src="assets/img/sub-heguang.png" alt="和光同尘" class="heguang-art art-gold-on-red">
+          <div class="tier-progress" id="tierProgress" aria-label="药师塔七层心灯进度">
+            <!-- JS 动态渲染 1..7 层灯珠 -->
+          </div>
+          <p class="drag-tip">可左右滑动旋转宝塔 · 点击灯珠重温各层签文</p>
+        </div>
+
+        <div class="pagoda-bottom-dock">
+          <article class="tier-card" id="tierCard">
+            <div class="tier-card-head">
+              <span class="tier-badge" id="tierBadge">初层 · 平安灯</span>
+              <span class="tier-tag" id="tierTag">第一重愿 · 岁岁安康</span>
+            </div>
+            <p class="tier-poem" id="tierPoem">山门烟雨静，檐角铜铃清。</p>
+            <p class="tier-msg" id="tierMsg">轻触下方按钮，自初层起，逐层为你点亮鸡鸣寺药师塔的心灯。</p>
+            <div class="tier-actions">
+              <button type="button" id="btnPrevTier" class="btn-ghost-gold btn-sm" hidden>上一层</button>
+              <button type="button" id="btnLightNext" class="btn-primary-gold">点亮第 1 层心灯</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 第三幕：愿笺其叁 & 愿有回响（双面祈福笺）      -->
+    <!-- ========================================== -->
+    <section id="stage-wishes" class="stage-panel" aria-label="第三幕 愿笺其叁">
+      <div class="wishes-shell">
+        <header class="wishes-header">
+          <img src="assets/img/sub-wish3.png" alt="愿笺其叁" class="wish3-art art-gold-on-red">
+          <p class="wishes-lead">写下此刻的三个心愿，盖上「愿」字金印，即可翻转听见我的回响</p>
+          <div class="wishes-counter">已封存心愿：<strong id="wishesStampedCount">0</strong> / 3</div>
+        </header>
+
+        <div class="slips-grid" id="slipsGrid">
+          <!-- JS 动态渲染三张可 3D 翻转的双面愿笺 -->
+        </div>
+
+        <footer class="wishes-footer">
+          <button type="button" id="btnQuickFillWishes" class="btn-ghost-gold btn-sm">帮我想想词（一键填入示例）</button>
+          <button type="button" id="btnEnterFinale" class="btn-primary-gold" disabled>
+            三愿已成 · 化光入塔点亮第七层心灯
+          </button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 第四幕：心灯长明（满塔金光 + PCB 祈福纪念卡）   -->
+    <!-- ========================================== -->
+    <section id="stage-finale" class="stage-panel" aria-label="第四幕 心灯长明">
+      <div class="finale-shell">
+        <div class="finale-sky-controls">
+          <button type="button" id="btnToggleCardView" class="btn-ghost-gold btn-sm">
+            收起卡片 · 欣赏满塔心灯
+          </button>
+          <button type="button" id="btnSpawnMoreLanterns" class="btn-ghost-gold btn-sm">
+            再放一盏心灯 🏮
+          </button>
+        </div>
+
+        <div id="keepsakeCardWrap" class="keepsake-card-wrap">
+          <article class="pcb-keepsake-card" id="keepsakeCard">
+            <div class="card-corner-ornament top-left"></div>
+            <div class="card-corner-ornament top-right"></div>
+            <div class="card-corner-ornament bottom-left"></div>
+            <div class="card-corner-ornament bottom-right"></div>
+
+            <!-- 复刻红色 PCB 背面顶部的莲花与主标题 -->
+            <div class="ks-top">
+              <img src="assets/img/lotus-top.png" alt="" class="ks-lotus-top art-gold-on-red">
+              <div class="ks-en" id="ksEnTitle">★ WISHES &amp; ECHOES ★</div>
+              <img src="assets/img/title-echoes.png" alt="愿有回响" class="ks-title-img art-gold-on-red">
+              <div class="ks-subtitle" id="ksSubtitle">和光同尘</div>
+            </div>
+
+            <!-- 复刻板子背面留白框：专属合照/拍立得卡位 -->
+            <div class="ks-photo-window">
+              <div class="ks-photo-inner">
+                <img id="ksPhotoImg" src="" alt="鸡鸣寺专属留影">
+                <label class="ks-photo-swap" title="更换这张合照">
+                  <input type="file" id="ksQuickPhotoInput" accept="image/*" hidden>
+                  <span>更换合照</span>
+                </label>
+              </div>
+              <div class="ks-photo-meta">
+                <span id="ksPhotoCaption">谢谢你远道而来赴这场相聚，愿鸡鸣寺的风替你带去岁岁安康。</span>
+                <em id="ksPhotoDate">丙午年 · 南京鸡鸣寺</em>
+              </div>
+            </div>
+
+            <!-- 复刻板面地理坐标与三愿摘要 -->
+            <div class="ks-geo-row">
+              <div class="ks-geo-left">
+                <div class="ks-loc" id="ksLocation">❖ JIMINGSI, NANJING ❖</div>
+                <div class="ks-coords" id="ksCoords">32°03′40″N · 118°47′43″E</div>
+                <div class="ks-code" id="ksWishCode">愿笺其叁</div>
+              </div>
+              <div class="ks-seal-box">
+                <img src="assets/img/seal-yuan.png" alt="愿" class="ks-seal-img">
+              </div>
+            </div>
+
+            <div class="ks-wishes-summary" id="ksWishesSummary">
+              <!-- JS 渲染朋友的三愿与回响摘要 -->
+            </div>
+
+            <div class="ks-signature" id="ksSignature">－丙午年·〢〇〢一 芝年－</div>
+          </article>
+
+          <div class="finale-actions">
+            <button type="button" id="btnSavePoster" class="btn-primary-gold">
+              保存高清祈福纪念卡 (PNG)
+            </button>
+            <button type="button" id="btnGoFortune" class="btn-ghost-gold">
+              摇一摇 · 抽今日上上签
+            </button>
+            <button type="button" id="btnReplayRitual" class="btn-ghost-gold btn-sm">
+              重许心愿
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 彩蛋模式：赛博鸡鸣寺 · 每日吉签               -->
+    <!-- ========================================== -->
+    <section id="stage-fortune" class="stage-panel" aria-label="赛博鸡鸣寺每日吉签">
+      <div class="fortune-shell">
+        <div class="fortune-header">
+          <span class="fortune-kicker">❖ 赛博鸡鸣寺 · 每日护身灵签 ❖</span>
+          <h2>摇一摇，抽今日吉签</h2>
+          <p>签筒里只装了「上上签」与「大吉」，随时轻触板子都能来讨个好彩头</p>
+        </div>
+
+        <div class="fortune-stage-body">
+          <!-- 红金签筒 -->
+          <div class="tube-area" id="tubeArea">
+            <button type="button" id="fortuneTubeBtn" class="fortune-tube" aria-label="点击或摇晃手机摇签">
+              <div class="tube-sticks" id="tubeSticks">
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="tube-cylinder">
+                <div class="tube-rim"></div>
+                <div class="tube-label">雞鳴靈籤</div>
+                <div class="tube-sub">WISHES &amp; ECHOES</div>
+              </div>
+            </button>
+            <button type="button" id="btnShakeFortune" class="btn-primary-gold">
+              摇签祈福（支持摇晃手机）
+            </button>
+          </div>
+
+          <!-- 展开的朱砂吉签卡片 -->
+          <article id="fortuneResultCard" class="fortune-result-card" hidden>
+            <div class="fr-top">
+              <span class="fr-num" id="frNum">第壹签</span>
+              <span class="fr-rank" id="frRank">上上签</span>
+            </div>
+            <h3 class="fr-title" id="frTitle">风铃清响</h3>
+            <p class="fr-poem" id="frPoem">铜铃摇细雨，古寺纳清风。所思皆顺意，笑看花满城。</p>
+            <div class="fr-divider"></div>
+            <p class="fr-meaning" id="frMeaning"></p>
+            <div class="fr-yiji">
+              <div><span class="yi-tag">宜</span><span id="frYi"></span></div>
+              <div><span class="ji-tag">忌</span><span id="frJi"></span></div>
+            </div>
+            <div class="fr-actions">
+              <button type="button" id="btnDrawAgain" class="btn-ghost-gold btn-sm">再摇一签</button>
+              <button type="button" id="btnSaveFortuneImg" class="btn-primary-gold btn-sm">保存今日吉签卡</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 快速编辑抽屉 / 跳转完整工作台 -->
+  <div id="quickEditModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="qeTitle">
+      <div class="modal-head">
+        <h3 id="qeTitle">定制「鸡鸣寺 · 愿有回响」内容</h3>
+        <button type="button" id="qeCloseBtn" class="icon-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          当前页面已内置温柔古风祝福。你可以在这里快速修改收件人、更换留白框合照，或进入完整可视化工作台修改所有层塔祝福、三段回响、每日吉签并<strong>一键导出完整可部署 ZIP</strong>。
+        </p>
+        <label class="field">
+          <span>底部落款署名</span>
+          <input type="text" id="qeSignature" placeholder="－丙午年·〢〇〢一 芝年－">
+        </label>
+        <label class="field">
+          <span>拍立得留白框注脚</span>
+          <input type="text" id="qeCaption" placeholder="谢谢你远道而来赴这场相聚…">
+        </label>
+        <div class="field">
+          <span>留白框专属合照（立即生效）</span>
+          <div class="inline-row">
+            <input type="file" id="qePhotoFile" accept="image/*">
+            <button type="button" id="qeClearPhoto" class="btn-ghost-gold btn-sm">恢复默认插画</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="qeSaveBtn" class="btn-ghost-gold">保存当前修改</button>
+        <a href="studio.html" class="btn-primary-gold" style="text-decoration:none;text-align:center;">
+          进入完整可视化编辑器 →
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局轻提示 -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/vendor/three-r128.min.js"></script>
+  <script src="jiming-data.js"></script>
+  <script src="jiming-audio.js"></script>
+  <script src="jiming-glb-loader.js"></script>
+  <script src="jiming-scene3d.js"></script>
+  <script src="jiming-app.js"></script>
+</body>
+</html>
