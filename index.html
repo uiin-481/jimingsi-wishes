@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2d0606">
   <meta name="description" content="03 鸡鸣寺 · 愿有回响 · 心灯长明 3D 互动祈福纪念网站">
   <title>03 雞鳴寺 · 愿有回响 | 心燈長明</title>
-  <link rel="stylesheet" href="jiming.css">
+  <link rel="stylesheet" href="jiming.css?v=20261126b">
 </head>
 <body>
   <!-- 全屏 3D 药师塔与和光同尘粒子舞台 -->
@@ -42,8 +42,8 @@
     </div>
   </header>
 
-  <!-- 3D 模型加载进度条 -->
-  <div id="modelLoaderBar" class="model-loader-bar" aria-live="polite">
+  <!-- 3D 模型加载进度条（默认隐藏，仅在 JS 启动 3D 加载时显示，防旧缓存或异常卡死） -->
+  <div id="modelLoaderBar" class="model-loader-bar" aria-live="polite" hidden>
     <span id="modelLoaderText">正在唤醒鸡鸣寺微缩庭院…</span>
     <span class="loader-track"><i id="modelLoaderFill"></i></span>
   </div>
@@ -320,10 +320,10 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="assets/vendor/three-r128.min.js"></script>
-  <script src="jiming-data.js"></script>
-  <script src="jiming-audio.js"></script>
-  <script src="jiming-glb-loader.js"></script>
-  <script src="jiming-scene3d.js"></script>
-  <script src="jiming-app.js"></script>
+  <script src="jiming-data.js?v=20261126b"></script>
+  <script src="jiming-audio.js?v=20261126b"></script>
+  <script src="jiming-glb-loader.js?v=20261126b"></script>
+  <script src="jiming-scene3d.js?v=20261126b"></script>
+  <script src="jiming-app.js?v=20261126b"></script>
 </body>
 </html>

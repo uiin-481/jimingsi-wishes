@@ -104,19 +104,25 @@
       const THREE = this.THREE;
       const w = this.container.clientWidth || global.innerWidth;
       const h = this.container.clientHeight || global.innerHeight;
+      const isMobile =
+        w < 760 ||
+        Boolean(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
 
       try {
         this.renderer = new THREE.WebGLRenderer({
-          antialias: true,
+          antialias: !isMobile,
           alpha: true,
-          powerPreference: 'high-performance'
+          powerPreference: isMobile ? 'default' : 'high-performance'
         });
       } catch (err) {
         console.warn('[JimingPagodaScene] WebGL unavailable:', err);
+        if (typeof this.options.onStatus === 'function') {
+          this.options.onStatus('fallback', err);
+        }
         return;
       }
 
-      this.renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, isMobile ? 1.5 : 2));
       this.renderer.setSize(w, h);
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -148,7 +154,10 @@
       this._animate();
 
       if (this.options.glbSrc !== null) {
-        this.loadModel(this.options.glbSrc || 'assets/models/jiming-temple.glb');
+        const targetSrc = this.options.glbSrc || 'assets/models/jiming-temple.glb';
+        global.setTimeout(() => {
+          if (!this.disposed) this.loadModel(targetSrc);
+        }, 80);
       }
     }
 
@@ -1453,34 +1462,40 @@
       });
 
       const quadGeo = new THREE.PlaneGeometry(1.0, 1.0);
+      const dummy = new THREE.Object3D();
+      const matrixBuckets = {
+        blossom: [],
+        rose: [],
+        foliage: []
+      };
 
-      const createCluster = (mat, size, rand) => {
-        const grp = new THREE.Group();
+      const collectCluster = (kind, wx, wy, wz, size, rand) => {
+        const list = matrixBuckets[kind];
         for (let k = 0; k < 3; k++) {
-          const plane = new THREE.Mesh(quadGeo, mat);
-          plane.scale.setScalar(size * (0.85 + rand() * 0.3));
-          plane.rotation.set(
+          dummy.position.set(wx, wy, wz);
+          dummy.rotation.set(
             (rand() - 0.5) * 0.65,
             (k * Math.PI) / 3 + rand() * 0.4,
             (rand() - 0.5) * 0.55
           );
-          grp.add(plane);
+          dummy.scale.setScalar(size * (0.85 + rand() * 0.3));
+          dummy.updateMatrix();
+          list.push(dummy.matrix.clone());
         }
-        return grp;
       };
 
-      const pickClusterMat = (type, rand) => {
+      const pickClusterKind = (type, rand) => {
         const r = rand();
         if (type === 'sakura') {
-          return r < 0.62 ? blossomMat : r < 0.84 ? roseBlossomMat : foliageMat;
+          return r < 0.62 ? 'blossom' : r < 0.84 ? 'rose' : 'foliage';
         }
         if (type === 'rose') {
-          return r < 0.58 ? roseBlossomMat : r < 0.82 ? blossomMat : foliageMat;
+          return r < 0.58 ? 'rose' : r < 0.82 ? 'blossom' : 'foliage';
         }
         if (type === 'mixed') {
-          return r < 0.3 ? blossomMat : r < 0.52 ? roseBlossomMat : foliageMat;
+          return r < 0.3 ? 'blossom' : r < 0.52 ? 'rose' : 'foliage';
         }
-        return r < 0.84 ? foliageMat : r < 0.94 ? blossomMat : roseBlossomMat;
+        return r < 0.84 ? 'foliage' : r < 0.94 ? 'blossom' : 'rose';
       };
 
       // 14 株错落有致的低矮伞状古树与夜樱（冠层集中在 Y≈1.4~2.9，映衬一念堂与塔身底层而不遮挡中上塔檐）
@@ -1505,7 +1520,7 @@
         { x: 2.88, z: -3.85, baseY: 0.46, height: 1.85, spread: 1.05, type: 'mixed', seed: 809 }
       ];
 
-      treeSpecs.forEach((spec, idx) => {
+      treeSpecs.forEach((spec) => {
         const rand = this._createSeededRandom(spec.seed);
         const treeGroup = new THREE.Group();
         treeGroup.position.set(spec.x, spec.baseY, spec.z);
@@ -1523,10 +1538,9 @@
         );
         treeGroup.add(trunk);
 
-        const crownGroup = new THREE.Group();
-        crownGroup.position.set(leanX, spec.height * 0.54, leanZ);
-        treeGroup.add(crownGroup);
-        this.treeCrowns.push({ group: crownGroup, phase: idx * 0.95 });
+        const crownX = spec.x + leanX;
+        const crownY = spec.baseY + spec.height * 0.54;
+        const crownZ = spec.z + leanZ;
 
         const branchCount = 6;
         for (let b = 0; b < branchCount; b++) {
@@ -1545,32 +1559,33 @@
             new THREE.TubeGeometry(bCurve, 7, 0.044, 6, false),
             barkMat
           );
-          crownGroup.add(branch);
+          branch.position.set(leanX, spec.height * 0.54, leanZ);
+          treeGroup.add(branch);
 
           const fracs = [0.36, 0.58, 0.78, 0.98];
           for (let c = 0; c < fracs.length; c++) {
             const pt = bCurve.getPoint(fracs[c]);
-            const mat = pickClusterMat(spec.type, rand);
-            const cl = createCluster(mat, 0.66 + rand() * 0.36, rand);
-            cl.position.set(
-              pt.x + (rand() - 0.5) * 0.24,
-              pt.y + 0.05 + (rand() - 0.5) * 0.16,
-              pt.z + (rand() - 0.5) * 0.24
+            collectCluster(
+              pickClusterKind(spec.type, rand),
+              crownX + pt.x + (rand() - 0.5) * 0.24,
+              crownY + pt.y + 0.05 + (rand() - 0.5) * 0.16,
+              crownZ + pt.z + (rand() - 0.5) * 0.24,
+              0.66 + rand() * 0.36,
+              rand
             );
-            crownGroup.add(cl);
           }
         }
 
         // 双层冠顶花叶簇，消除俯视中空
         [0.22, 0.3].forEach((hFrac, tIdx) => {
-          const topMat = pickClusterMat(spec.type, rand);
-          const topCluster = createCluster(topMat, tIdx === 0 ? 1.12 : 0.95, rand);
-          topCluster.position.set(
-            (rand() - 0.5) * 0.18,
-            spec.height * hFrac,
-            (rand() - 0.5) * 0.18
+          collectCluster(
+            pickClusterKind(spec.type, rand),
+            crownX + (rand() - 0.5) * 0.18,
+            crownY + spec.height * hFrac,
+            crownZ + (rand() - 0.5) * 0.18,
+            tIdx === 0 ? 1.12 : 0.95,
+            rand
           );
-          crownGroup.add(topCluster);
         });
 
         this.courtyardHeroGroup.add(treeGroup);
@@ -1596,32 +1611,46 @@
 
       shrubSpecs.forEach((sh) => {
         const rand = this._createSeededRandom(sh.seed);
-        const sGroup = new THREE.Group();
-        sGroup.position.set(sh.x, 0.47, sh.z);
-
-        const baseMound = createCluster(foliageMat, 0.72 * sh.scale, rand);
-        baseMound.position.set(0, 0.22 * sh.scale, 0);
-        sGroup.add(baseMound);
+        collectCluster('foliage', sh.x, 0.47 + 0.22 * sh.scale, sh.z, 0.72 * sh.scale, rand);
 
         for (let i = 0; i < 3; i++) {
           const ang = (i * Math.PI * 2) / 3 + rand() * 0.6;
           const dist = (0.14 + rand() * 0.14) * sh.scale;
-          const mat = pickClusterMat(sh.type, rand);
-          const cl = createCluster(mat, (0.55 + rand() * 0.24) * sh.scale, rand);
-          cl.position.set(
-            Math.cos(ang) * dist,
-            (0.24 + rand() * 0.18) * sh.scale,
-            Math.sin(ang) * dist
+          collectCluster(
+            pickClusterKind(sh.type, rand),
+            sh.x + Math.cos(ang) * dist,
+            0.47 + (0.24 + rand() * 0.18) * sh.scale,
+            sh.z + Math.sin(ang) * dist,
+            (0.55 + rand() * 0.24) * sh.scale,
+            rand
           );
-          sGroup.add(cl);
         }
-
-        this.courtyardHeroGroup.add(sGroup);
       });
+
+      // 使用 3 个 InstancedMesh 合并全部花叶簇，极大降低手机 GPU 绘制批次 (Draw Calls)
+      const canopyGroup = new THREE.Group();
+      const buildInstancedLayer = (matrices, mat) => {
+        if (!matrices.length) return null;
+        const mesh = new THREE.InstancedMesh(quadGeo, mat, matrices.length);
+        for (let i = 0; i < matrices.length; i++) {
+          mesh.setMatrixAt(i, matrices[i]);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        canopyGroup.add(mesh);
+        return mesh;
+      };
+      buildInstancedLayer(matrixBuckets.blossom, blossomMat);
+      buildInstancedLayer(matrixBuckets.rose, roseBlossomMat);
+      buildInstancedLayer(matrixBuckets.foliage, foliageMat);
+      this.courtyardHeroGroup.add(canopyGroup);
+      this.treeCrowns.push({ group: canopyGroup, phase: 0.4, swayAmp: 0.004 });
 
       this.courtyardBotanicalStats = {
         trees: treeSpecs.length,
-        shrubs: shrubSpecs.length
+        shrubs: shrubSpecs.length,
+        blossomInstances: matrixBuckets.blossom.length,
+        roseInstances: matrixBuckets.rose.length,
+        foliageInstances: matrixBuckets.foliage.length
       };
 
       this.leftSakuraLight = new THREE.PointLight(0xffcad9, 0.8, 7.5, 1.6);
@@ -2278,8 +2307,9 @@
       // 庭院古树与夜樱微风轻拂
       for (let i = 0; i < this.treeCrowns.length; i++) {
         const tr = this.treeCrowns[i];
-        tr.group.rotation.z = Math.sin(elapsed * 1.15 + tr.phase) * 0.022;
-        tr.group.rotation.x = Math.cos(elapsed * 0.95 + tr.phase) * 0.016;
+        const amp = tr.swayAmp !== undefined ? tr.swayAmp : 0.022;
+        tr.group.rotation.z = Math.sin(elapsed * 1.15 + tr.phase) * amp;
+        tr.group.rotation.x = Math.cos(elapsed * 0.95 + tr.phase) * (amp * 0.72);
       }
 
       // 占位程序化塔风铃与窗户联动

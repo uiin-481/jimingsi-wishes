@@ -23,6 +23,38 @@
     10497: T ? T.RepeatWrapping : 1000
   };
 
+  function fetchUrlViaXHR(url, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new global.XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.timeout = 22000;
+
+      xhr.onprogress = (e) => {
+        if (typeof onProgress !== 'function') return;
+        const total = e && e.lengthComputable ? Number(e.total) || 0 : 0;
+        const loaded = (e && Number(e.loaded)) || 0;
+        const ratio = total > 0 ? Math.min(0.99, loaded / total) : Math.min(0.95, loaded / 6300000);
+        onProgress(ratio, loaded, total);
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) {
+          if (typeof onProgress === 'function') {
+            onProgress(1, xhr.response.byteLength, xhr.response.byteLength);
+          }
+          resolve(xhr.response);
+        } else {
+          reject(new Error('加载 3D 模型失败: HTTP ' + xhr.status));
+        }
+      };
+      xhr.onerror = () => reject(new Error('加载 3D 模型失败: 网络连接错误'));
+      xhr.ontimeout = () => reject(new Error('加载 3D 模型超时'));
+      xhr.onabort = () => reject(new Error('加载 3D 模型已取消'));
+      xhr.send();
+    });
+  }
+
   async function toArrayBuffer(input, onProgress) {
     if (input instanceof ArrayBuffer) {
       if (typeof onProgress === 'function') onProgress(1, input.byteLength, input.byteLength);
@@ -34,39 +66,49 @@
       return ab;
     }
     if (typeof input === 'string') {
-      const resp = await fetch(input);
-      if (!resp.ok) {
-        throw new Error('加载 3D 模型失败: HTTP ' + resp.status);
+      if (typeof global.XMLHttpRequest === 'function') {
+        return await fetchUrlViaXHR(input, onProgress);
       }
-      const total = Number(resp.headers && resp.headers.get('Content-Length')) || 0;
-      if (resp.body && typeof resp.body.getReader === 'function') {
-        const reader = resp.body.getReader();
-        const chunks = [];
-        let loaded = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            chunks.push(value);
-            loaded += value.byteLength;
-            if (typeof onProgress === 'function') {
-              const ratio = total > 0 ? Math.min(1, loaded / total) : Math.min(0.95, loaded / 6500000);
-              onProgress(ratio, loaded, total);
+
+      const ctrl = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+      const timeoutId = ctrl ? global.setTimeout(() => ctrl.abort(), 22000) : 0;
+      try {
+        const resp = await fetch(input, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!resp.ok) {
+          throw new Error('加载 3D 模型失败: HTTP ' + resp.status);
+        }
+        const total = Number(resp.headers && resp.headers.get('Content-Length')) || 0;
+        if (resp.body && typeof resp.body.getReader === 'function') {
+          const reader = resp.body.getReader();
+          const chunks = [];
+          let loaded = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              chunks.push(value);
+              loaded += value.byteLength;
+              if (typeof onProgress === 'function') {
+                const ratio = total > 0 ? Math.min(1, loaded / total) : Math.min(0.95, loaded / 6300000);
+                onProgress(ratio, loaded, total);
+              }
             }
           }
+          const merged = new Uint8Array(loaded);
+          let offset = 0;
+          for (let i = 0; i < chunks.length; i++) {
+            merged.set(chunks[i], offset);
+            offset += chunks[i].byteLength;
+          }
+          if (typeof onProgress === 'function') onProgress(1, loaded, total || loaded);
+          return merged.buffer;
         }
-        const merged = new Uint8Array(loaded);
-        let offset = 0;
-        for (let i = 0; i < chunks.length; i++) {
-          merged.set(chunks[i], offset);
-          offset += chunks[i].byteLength;
-        }
-        if (typeof onProgress === 'function') onProgress(1, loaded, total || loaded);
-        return merged.buffer;
+        const ab = await resp.arrayBuffer();
+        if (typeof onProgress === 'function') onProgress(1, ab.byteLength, ab.byteLength);
+        return ab;
+      } finally {
+        if (timeoutId) global.clearTimeout(timeoutId);
       }
-      const ab = await resp.arrayBuffer();
-      if (typeof onProgress === 'function') onProgress(1, ab.byteLength, ab.byteLength);
-      return ab;
     }
     if (input && typeof input.arrayBuffer === 'function') {
       const ab = await input.arrayBuffer();
@@ -150,7 +192,7 @@
       return new T.InterleavedBufferAttribute(ib, itemCount, accOffset / bpe, !!acc.normalized);
     }
 
-    // 解析内嵌图片并等待全部纹理图像加载完成
+    // 解析内嵌图片并等待全部纹理图像加载完成（附带超时保护防 WebView 卡死）
     const imagePromises = (doc.images || []).map((imgDef) => {
       return new Promise((resolve) => {
         if (!imgDef) {
@@ -177,18 +219,23 @@
           resolve(null);
           return;
         }
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          global.clearTimeout(timer);
+          if (createdBlob) URL.revokeObjectURL(srcUrl);
+          resolve(val);
+        };
+        const timer = global.setTimeout(() => done(null), 6000);
         const imgEl = new Image();
         imgEl.onload = () => {
-          if (createdBlob) URL.revokeObjectURL(srcUrl);
           const tex = new T.Texture(imgEl);
           tex.flipY = false;
           tex.needsUpdate = true;
-          resolve(tex);
+          done(tex);
         };
-        imgEl.onerror = () => {
-          if (createdBlob) URL.revokeObjectURL(srcUrl);
-          resolve(null);
-        };
+        imgEl.onerror = () => done(null);
         imgEl.src = srcUrl;
       });
     });

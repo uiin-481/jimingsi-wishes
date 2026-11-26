@@ -1493,44 +1493,6 @@
       zenActive: audio.zenActive
     });
 
-    const loaderBar = $('modelLoaderBar');
-    const loaderText = $('modelLoaderText');
-    const loaderFill = $('modelLoaderFill');
-    const finishLoader = (text) => {
-      if (loaderText && text) loaderText.textContent = text;
-      if (loaderFill) loaderFill.style.width = '100%';
-      if (loaderBar) {
-        global.setTimeout(() => {
-          loaderBar.classList.add('is-done');
-        }, 420);
-        global.setTimeout(() => {
-          loaderBar.hidden = true;
-        }, 1000);
-      }
-    };
-
-    const stageHost = $('scene3d');
-    if (stageHost && global.JimingPagodaScene) {
-      const glbSrc = (siteData.model && siteData.model.glbSrc) || 'assets/models/jiming-temple.glb';
-      scene3d = new global.JimingPagodaScene(stageHost, {
-        glbSrc,
-        onProgress: (ratio) => {
-          const pct = Math.max(8, Math.min(99, Math.round((ratio || 0) * 100)));
-          if (loaderFill) loaderFill.style.width = `${pct}%`;
-          if (loaderText) loaderText.textContent = `正在唤醒鸡鸣寺微缩庭院 · ${pct}%`;
-        },
-        onStatus: (status) => {
-          if (status === 'ready') {
-            finishLoader('鸡鸣寺微缩庭院已就位');
-          } else if (status === 'fallback') {
-            finishLoader('已切换至轻量化星光宝塔');
-          }
-        }
-      });
-    } else if (loaderBar) {
-      loaderBar.hidden = true;
-    }
-
     const params = new URLSearchParams(global.location.search);
     setupAdminVisibility(params);
     applyMetaToDOM();
@@ -1549,7 +1511,6 @@
       if (initialStage === 'pagoda') {
         litMaxTier = 1;
         viewingTier = 1;
-        if (scene3d) scene3d.lightTier(1);
       }
       setStage(initialStage);
     } else {
@@ -1558,6 +1519,72 @@
 
     if (params.get('edit') === '1') {
       openQuickEditModal();
+    }
+
+    const loaderBar = $('modelLoaderBar');
+    const loaderText = $('modelLoaderText');
+    const loaderFill = $('modelLoaderFill');
+    let loaderFinished = false;
+    let watchdogId = 0;
+
+    const finishLoader = (text) => {
+      if (loaderFinished) return;
+      loaderFinished = true;
+      if (watchdogId) {
+        global.clearTimeout(watchdogId);
+        watchdogId = 0;
+      }
+      if (loaderText && text) loaderText.textContent = text;
+      if (loaderFill) loaderFill.style.width = '100%';
+      if (loaderBar) {
+        global.setTimeout(() => {
+          loaderBar.classList.add('is-done');
+        }, 420);
+        global.setTimeout(() => {
+          loaderBar.hidden = true;
+        }, 1000);
+      }
+    };
+
+    const stageHost = $('scene3d');
+    if (stageHost && global.JimingPagodaScene) {
+      if (loaderBar) {
+        loaderBar.classList.remove('is-done');
+        loaderBar.hidden = false;
+      }
+      watchdogId = global.setTimeout(() => {
+        finishLoader('网络较慢，已启用轻量化星光宝塔');
+      }, 18000);
+
+      try {
+        const glbSrc = (siteData.model && siteData.model.glbSrc) || 'assets/models/jiming-temple.glb';
+        scene3d = new global.JimingPagodaScene(stageHost, {
+          glbSrc,
+          onProgress: (ratio) => {
+            if (loaderFinished) return;
+            const pct = Math.max(8, Math.min(99, Math.round((ratio || 0) * 100)));
+            if (loaderFill) loaderFill.style.width = `${pct}%`;
+            if (loaderText) loaderText.textContent = `正在唤醒鸡鸣寺微缩庭院 · ${pct}%`;
+          },
+          onStatus: (status) => {
+            if (status === 'ready') {
+              finishLoader('鸡鸣寺微缩庭院已就位');
+            } else if (status === 'fallback') {
+              finishLoader('已切换至轻量化星光宝塔');
+            }
+          }
+        });
+
+        if (initialStage === 'pagoda') {
+          scene3d.lightTier(1);
+        }
+        scene3d.setStageMode(currentStage);
+      } catch (err) {
+        console.warn('[JimingApp] Scene3D init failed:', err);
+        finishLoader('已切换至轻量化视觉模式');
+      }
+    } else if (loaderBar) {
+      loaderBar.hidden = true;
     }
   }
 
