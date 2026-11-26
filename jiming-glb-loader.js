@@ -23,27 +23,62 @@
     10497: T ? T.RepeatWrapping : 1000
   };
 
-  async function toArrayBuffer(input) {
-    if (input instanceof ArrayBuffer) return input;
+  async function toArrayBuffer(input, onProgress) {
+    if (input instanceof ArrayBuffer) {
+      if (typeof onProgress === 'function') onProgress(1, input.byteLength, input.byteLength);
+      return input;
+    }
     if (ArrayBuffer.isView(input)) {
-      return input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
+      const ab = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
+      if (typeof onProgress === 'function') onProgress(1, ab.byteLength, ab.byteLength);
+      return ab;
     }
     if (typeof input === 'string') {
       const resp = await fetch(input);
       if (!resp.ok) {
         throw new Error('加载 3D 模型失败: HTTP ' + resp.status);
       }
-      return await resp.arrayBuffer();
+      const total = Number(resp.headers && resp.headers.get('Content-Length')) || 0;
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let loaded = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            loaded += value.byteLength;
+            if (typeof onProgress === 'function') {
+              const ratio = total > 0 ? Math.min(1, loaded / total) : Math.min(0.95, loaded / 6500000);
+              onProgress(ratio, loaded, total);
+            }
+          }
+        }
+        const merged = new Uint8Array(loaded);
+        let offset = 0;
+        for (let i = 0; i < chunks.length; i++) {
+          merged.set(chunks[i], offset);
+          offset += chunks[i].byteLength;
+        }
+        if (typeof onProgress === 'function') onProgress(1, loaded, total || loaded);
+        return merged.buffer;
+      }
+      const ab = await resp.arrayBuffer();
+      if (typeof onProgress === 'function') onProgress(1, ab.byteLength, ab.byteLength);
+      return ab;
     }
     if (input && typeof input.arrayBuffer === 'function') {
-      return await input.arrayBuffer();
+      const ab = await input.arrayBuffer();
+      if (typeof onProgress === 'function') onProgress(1, ab.byteLength, ab.byteLength);
+      return ab;
     }
     throw new Error('不支持的 GLB 输入格式');
   }
 
-  async function loadGLB(input) {
+  async function loadGLB(input, onProgress) {
     if (!T) throw new Error('Three.js 未加载');
-    const buf = await toArrayBuffer(input);
+    const buf = await toArrayBuffer(input, onProgress);
     const dv = new DataView(buf);
     if (buf.byteLength < 20 || dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4, true) !== 2) {
       throw new Error('仅支持标准 glTF 2.0 二进制 (.glb) 文件');

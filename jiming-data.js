@@ -210,7 +210,7 @@
       { number: '第拾陆签', rank: '上上签', title: '百无禁忌', poem: '既敲青铜铃，便得天地宽。今日诸事吉，百无禁忌安。', meaning: '特级彩蛋签！今天诸事皆宜、百无禁忌，想做什么就放心大胆去做吧！', yi: '把今天当成迷你小节日来过', ji: '扫兴' }
     ],
     audio: {
-      bgmSrc: 'assets/media/bgm.ogg',
+      bgmSrc: 'assets/media/bgm.m4a',
       bgmTitle: 'Rain - Differences',
       bgmEnabled: true,
       bgmVolume: 0.36,
@@ -247,6 +247,13 @@
     return out;
   }
 
+  function normalizeLoadedAudioSrc(data) {
+    if (data && data.audio && data.audio.bgmSrc === 'assets/media/bgm.ogg') {
+      data.audio.bgmSrc = 'assets/media/bgm.m4a';
+    }
+    return data;
+  }
+
   function loadJimingSiteData() {
     const base = deepClone(DEFAULT_DATA);
     try {
@@ -259,7 +266,7 @@
         if (savedTs && savedTs < Number(base.publishedAt || 0)) {
           return base;
         }
-        return mergeObjects(base, saved);
+        return normalizeLoadedAudioSrc(mergeObjects(base, saved));
       }
 
       // 升级缓存版本时保留旧草稿中已上传的自定义合照/音乐/模型，同时启用新版通用文案

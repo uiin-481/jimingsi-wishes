@@ -5,7 +5,7 @@
     constructor(audioConfig) {
       this.config = Object.assign(
         {
-          bgmSrc: 'assets/media/bgm.ogg',
+          bgmSrc: 'assets/media/bgm.m4a',
           bgmTitle: 'Rain - Differences',
           bgmEnabled: true,
           bgmVolume: 0.36,
@@ -38,16 +38,22 @@
       return this.ctx;
     }
 
+    _resolveBgmSrc(src) {
+      if (!src || src === 'assets/media/bgm.ogg') return 'assets/media/bgm.m4a';
+      return src;
+    }
+
     updateConfig(nextConfig) {
       if (!nextConfig) return;
-      const prevSrc = this.config.bgmSrc;
+      const prevSrc = this._resolveBgmSrc(this.config.bgmSrc);
       this.config = Object.assign({}, this.config, nextConfig);
+      this.config.bgmSrc = this._resolveBgmSrc(this.config.bgmSrc);
       this.sfxEnabled = this.config.sfxEnabled !== false;
       if (this.bgmEl) {
         this.bgmEl.volume = Math.max(0, Math.min(1, Number(this.config.bgmVolume || 0.36)));
-        if (nextConfig.bgmSrc && nextConfig.bgmSrc !== prevSrc) {
+        if (this.config.bgmSrc !== prevSrc) {
           const wasPlaying = this.bgmPlaying;
-          this.bgmEl.src = nextConfig.bgmSrc;
+          this.bgmEl.src = this.config.bgmSrc;
           if (wasPlaying && this.bgmEnabled) {
             this.bgmEl.play().catch(() => {});
           }
@@ -362,7 +368,7 @@
         const audio = new Audio();
         audio.loop = true;
         audio.preload = 'auto';
-        audio.src = this.config.bgmSrc || 'assets/media/bgm.ogg';
+        audio.src = this._resolveBgmSrc(this.config.bgmSrc);
         audio.volume = Math.max(0, Math.min(1, Number(this.config.bgmVolume || 0.36)));
         audio.addEventListener('play', () => {
           this.bgmPlaying = true;
@@ -379,23 +385,45 @@
 
     tryAutoStartBgm() {
       if (!this.bgmEnabled || this.bgmPlaying) return;
-      if (!this.config.bgmSrc) return;
+      const src = this._resolveBgmSrc(this.config.bgmSrc);
+      if (!src) return;
       const el = this._ensureBgmEl();
       el.volume = Math.max(0, Math.min(1, Number(this.config.bgmVolume || 0.36)));
-      el.play().catch(() => {});
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.bgmPlaying = false;
+          this._notify();
+        });
+      }
+    }
+
+    isBgmPlaying() {
+      return Boolean(this.bgmPlaying);
     }
 
     toggleBgm() {
       const el = this._ensureBgmEl();
-      if (this.bgmPlaying) {
+      const currentlyActive = this.bgmPlaying || (!el.paused && !el.ended);
+      if (currentlyActive) {
         this.bgmEnabled = false;
+        this.bgmPlaying = false;
         el.pause();
-      } else {
-        this.bgmEnabled = true;
-        el.play().catch(() => {});
+        this._notify();
+        return false;
       }
+      this.bgmEnabled = true;
+      this.bgmPlaying = true;
       this._notify();
-      return this.bgmPlaying;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.bgmPlaying = false;
+          this.bgmEnabled = false;
+          this._notify();
+        });
+      }
+      return true;
     }
 
     toggleSfx() {

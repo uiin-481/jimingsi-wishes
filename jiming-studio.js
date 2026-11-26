@@ -18,25 +18,16 @@
     'assets/vendor/jszip.min.js',
     'assets/vendor/THREE-LICENSE.txt',
     'assets/vendor/JSZIP-LICENSE.txt',
-    'assets/fonts/handwriting.ttf',
+    'assets/fonts/handwriting.woff2',
     'assets/img/pagoda-art.png',
-    'assets/img/pcb-back.png',
-    'assets/img/pcb-bell.png',
-    'assets/img/bell-sketch.png',
     'assets/img/bell-white.png',
     'assets/img/incense.png',
     'assets/img/seal-yuan.png',
     'assets/img/title-echoes.png',
-    'assets/img/title-lantern.png',
     'assets/img/sub-heguang.png',
     'assets/img/sub-wish3.png',
-    'assets/img/sub-zhinian.png',
     'assets/img/sub-tapwish.png',
-    'assets/img/gold-frame.png',
-    'assets/img/inner-frame.png',
-    'assets/img/lotus-side.png',
-    'assets/img/lotus-top.png',
-    'assets/img/plaque-jiming.jpg'
+    'assets/img/lotus-top.png'
   ];
 
   const $ = (id) => document.getElementById(id);
@@ -293,7 +284,7 @@
     if ($('bgmFileStatus')) {
       $('bgmFileStatus').textContent = pendingAudioFile
         ? `当前已选新音频：${pendingAudioFile.name}（导出 ZIP 时将自动打包进 assets/media/）`
-        : `当前音源：${a.bgmSrc || 'assets/media/bgm.ogg'}`;
+        : `当前音源：${a.bgmSrc || 'assets/media/bgm.m4a'}`;
     }
     if ($('glbFileStatus')) {
       const m = siteData.model || {};
@@ -350,9 +341,10 @@
         zip.file(mediaPath, pendingAudioFile.blob);
         bakedData.audio.bgmSrc = mediaPath;
       } else {
-        const bgmResp = await fetch('assets/media/bgm.ogg');
+        const bgmResp = await fetch('assets/media/bgm.m4a');
         if (bgmResp.ok) {
-          zip.file('assets/media/bgm.ogg', await bgmResp.arrayBuffer());
+          zip.file('assets/media/bgm.m4a', await bgmResp.arrayBuffer());
+          bakedData.audio.bgmSrc = 'assets/media/bgm.m4a';
         }
       }
 
@@ -567,7 +559,7 @@
     if ($('btnResetBgm')) {
       $('btnResetBgm').addEventListener('click', () => {
         pendingAudioFile = null;
-        siteData.audio.bgmSrc = 'assets/media/bgm.ogg';
+        siteData.audio.bgmSrc = 'assets/media/bgm.m4a';
         siteData.audio.bgmTitle = 'Rain - Differences';
         renderAudioFields();
         syncPreview(true);
@@ -603,7 +595,7 @@
         pendingGlbFile = null;
         siteData.model = {
           glbSrc: 'assets/models/jiming-temple.glb',
-          customName: '鸡鸣寺微缩庭院 (6.03MB 优化版)'
+          customName: '鸡鸣寺微缩庭院 (5.96MB 优化版)'
         };
         renderAudioFields();
         syncPreview(true);

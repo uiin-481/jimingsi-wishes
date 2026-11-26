@@ -36,11 +36,17 @@
       <button type="button" id="soundBtn" class="icon-pill is-on" title="背景音乐与铃声开关" aria-pressed="true">
         <span class="ico">♫</span>
       </button>
-      <button type="button" id="editBtn" class="icon-pill" title="编辑内容与导出网站">
+      <button type="button" id="editBtn" class="icon-pill" title="编辑内容与导出网站" hidden>
         <span class="ico">✎</span>
       </button>
     </div>
   </header>
+
+  <!-- 3D 模型加载进度条 -->
+  <div id="modelLoaderBar" class="model-loader-bar" aria-live="polite">
+    <span id="modelLoaderText">正在唤醒鸡鸣寺微缩庭院…</span>
+    <span class="loader-track"><i id="modelLoaderFill"></i></span>
+  </div>
 
   <!-- 主交互舞台 -->
   <main class="main-stage">
@@ -89,10 +95,17 @@
           <div class="tier-progress" id="tierProgress" aria-label="药师塔七层心灯进度">
             <!-- JS 动态渲染 1..7 层灯珠 -->
           </div>
-          <p class="drag-tip">可左右滑动旋转宝塔 · 点击灯珠重温各层签文</p>
+          <p class="drag-tip" id="pagodaDragTip">可左右滑动旋转宝塔 · 点击灯珠重温各层签文</p>
+          <div class="pagoda-view-bar" aria-label="视角与浏览控制">
+            <button type="button" class="view-chip is-active" data-cam="overview">全景</button>
+            <button type="button" class="view-chip" data-cam="courtyard">近赏庭院</button>
+            <button type="button" class="view-chip" data-cam="spire">仰望塔刹</button>
+            <button type="button" class="view-chip" id="btnToggleRotate" aria-pressed="false">暂停旋转</button>
+            <button type="button" class="view-chip" id="btnTogglePagodaCard" aria-pressed="false">收起文字</button>
+          </div>
         </div>
 
-        <div class="pagoda-bottom-dock">
+        <div class="pagoda-bottom-dock" id="pagodaBottomDock">
           <article class="tier-card" id="tierCard">
             <div class="tier-card-head">
               <span class="tier-badge" id="tierBadge">初层 · 平安灯</span>
@@ -202,6 +215,9 @@
             </button>
             <button type="button" id="btnGoFortune" class="btn-ghost-gold">
               摇一摇 · 抽今日上上签
+            </button>
+            <button type="button" id="btnShareLink" class="btn-ghost-gold btn-sm">
+              复制链接分享
             </button>
             <button type="button" id="btnReplayRitual" class="btn-ghost-gold btn-sm">
               重许心愿

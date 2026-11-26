@@ -21,10 +21,26 @@
   let lastShakeAt = 0;
   let toastTimer = null;
   let motionListening = false;
+  let autoRotateEnabled = true;
+  let wishLanternCursor = 0;
+  let launchedFinaleWishes = false;
 
   let userWishes = loadOrInitWishes();
 
   const $ = (id) => document.getElementById(id);
+
+  function isTouchDevice() {
+    return Boolean(
+      (global.matchMedia && global.matchMedia('(pointer: coarse)').matches) ||
+        'ontouchstart' in global ||
+        (global.navigator && global.navigator.maxTouchPoints > 0)
+    );
+  }
+
+  function getActiveWishText(idx) {
+    const st = (userWishes && userWishes.slips && userWishes.slips[idx]) || {};
+    return (st.text || '').trim() || DEFAULT_SLIP_SAMPLES[idx % DEFAULT_SLIP_SAMPLES.length] || '岁岁平安，得偿所愿';
+  }
 
   function loadOrInitWishes() {
     const saved = global.loadUserWishes();
@@ -117,11 +133,18 @@
     document.querySelectorAll('.stage-panel').forEach((panel) => {
       const active = panel.id === 'stage-' + nextStage;
       panel.classList.toggle('is-active', active);
+      if (active) panel.scrollTop = 0;
     });
 
     document.querySelectorAll('.stage-nav .nav-pill').forEach((btn) => {
       btn.classList.toggle('is-active', btn.getAttribute('data-stage') === nextStage);
     });
+
+    if (nextStage === 'pagoda') {
+      document.querySelectorAll('.pagoda-view-bar [data-cam]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-cam') === 'overview');
+      });
+    }
 
     if (nextStage === 'finale') {
       litMaxTier = 7;
@@ -131,6 +154,16 @@
       const toggleBtn = $('btnToggleCardView');
       if (toggleBtn) toggleBtn.textContent = '收起卡片 · 欣赏满塔心灯';
       renderKeepsakeCard();
+      if (!launchedFinaleWishes && scene3d && typeof scene3d.spawnWishLantern === 'function') {
+        launchedFinaleWishes = true;
+        [0, 1, 2].forEach((idx) => {
+          global.setTimeout(() => {
+            if (scene3d && currentStage === 'finale') {
+              scene3d.spawnWishLantern(getActiveWishText(idx));
+            }
+          }, idx * 480);
+        });
+      }
     }
 
     if (nextStage === 'pagoda') {
@@ -157,7 +190,23 @@
     document.title = m.pageTitle || '03 雞鳴寺 · 愿有回响 | 心燈長明';
     if ($('brandText')) $('brandText').textContent = m.topBrand || '03 雞鳴寺 · 心燈長明';
     if ($('plaqueText')) $('plaqueText').textContent = m.plaqueText || '鷄鳴香海';
-    if ($('bellTapHint')) $('bellTapHint').textContent = m.tapHint || '轻触风铃 · 或摇晃手机叩响许愿';
+    const touch = isTouchDevice();
+    if ($('bellTapHint')) {
+      const rawHint = (m.tapHint || '').trim();
+      const desktopDefault = '轻触风铃 · 或按空格键叩响许愿';
+      $('bellTapHint').textContent =
+        !touch && (!rawHint || rawHint === '轻触风铃 · 或摇晃手机叩响许愿')
+          ? desktopDefault
+          : rawHint || '轻触风铃 · 或摇晃手机叩响许愿';
+    }
+    if ($('pagodaDragTip')) {
+      $('pagodaDragTip').textContent = touch
+        ? '左右滑动旋转 · 双指捏合缩放 · 轻点塔层重温或点亮'
+        : '左键拖动旋转 · 滚轮缩放 · 点击塔身或按空格键点亮心灯';
+    }
+    if ($('btnShakeFortune')) {
+      $('btnShakeFortune').textContent = touch ? '摇签祈福（支持摇晃手机）' : '点击摇签祈福（或按空格键）';
+    }
     if ($('ksEnTitle')) $('ksEnTitle').textContent = `★ ${m.enTitle || 'WISHES & ECHOES'} ★`;
     if ($('ksSubtitle')) $('ksSubtitle').textContent = m.subtitle || '和光同尘';
     if ($('ksLocation')) $('ksLocation').textContent = m.location || '❖ JIMINGSI, NANJING ❖';
@@ -380,7 +429,44 @@
       });
     }
 
-    // 支持在 3D 舞台上「向上轻滑」或「轻点塔身」直接点亮下一层（保留左右拖拽旋转）
+    document.querySelectorAll('.pagoda-view-bar [data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-cam') || 'overview';
+        document.querySelectorAll('.pagoda-view-bar [data-cam]').forEach((el) => {
+          el.classList.toggle('is-active', el === btn);
+        });
+        if (scene3d && typeof scene3d.setCameraPreset === 'function') {
+          scene3d.setCameraPreset(preset);
+        }
+      });
+    });
+
+    if ($('btnToggleRotate')) {
+      $('btnToggleRotate').addEventListener('click', () => {
+        autoRotateEnabled = !autoRotateEnabled;
+        if (scene3d && typeof scene3d.setAutoRotate === 'function') {
+          autoRotateEnabled = scene3d.setAutoRotate(autoRotateEnabled);
+        }
+        const btn = $('btnToggleRotate');
+        btn.classList.toggle('is-active', !autoRotateEnabled);
+        btn.textContent = autoRotateEnabled ? '暂停旋转' : '继续旋转';
+        btn.setAttribute('aria-pressed', String(!autoRotateEnabled));
+      });
+    }
+
+    if ($('btnTogglePagodaCard')) {
+      $('btnTogglePagodaCard').addEventListener('click', () => {
+        const dock = $('pagodaBottomDock');
+        if (!dock) return;
+        const collapsed = dock.classList.toggle('is-collapsed');
+        const btn = $('btnTogglePagodaCard');
+        btn.classList.toggle('is-active', collapsed);
+        btn.textContent = collapsed ? '展开文字' : '收起文字';
+        btn.setAttribute('aria-pressed', String(collapsed));
+      });
+    }
+
+    // 支持在 3D 舞台上「向上轻滑」或「轻点塔身」重温已点亮层或点亮下一层（避开双指捏合）
     const stageEl = $('scene3d');
     if (stageEl) {
       let pDown = null;
@@ -394,8 +480,20 @@
         const dt = Date.now() - pDown.t;
         pDown = null;
 
+        if (scene3d && scene3d.wasMultiTouch) return;
+
         const isSwipeUp = dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.35;
         const isTap = Math.hypot(dx, dy) < 9 && dt < 320;
+        if (isTap && scene3d && typeof scene3d.pickTierFromClientPoint === 'function') {
+          const hitTier = scene3d.pickTierFromClientPoint(e.clientX, e.clientY);
+          if (hitTier !== null && hitTier <= litMaxTier && hitTier > 0) {
+            viewingTier = hitTier;
+            scene3d.focusOnTier(hitTier);
+            audio.playBronzeBell(0.85 + hitTier * 0.08, 0.45);
+            renderPagodaTierUI();
+            return;
+          }
+        }
         if (isSwipeUp || isTap) {
           igniteNextTier();
         }
@@ -693,6 +791,47 @@
     ctx.restore();
   }
 
+  function drawOrnateFrame(ctx, W, H, strokeColor, watermarkColor, inset = 38) {
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 3;
+    const arm = 28;
+    const corners = [
+      [inset, inset, 1, 1],
+      [W - inset, inset, -1, 1],
+      [inset, H - inset, 1, -1],
+      [W - inset, H - inset, -1, -1]
+    ];
+    corners.forEach(([cx, cy, sx, sy]) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * 10, cy + sy * arm);
+      ctx.lineTo(cx + sx * 10, cy + sy * 10);
+      ctx.lineTo(cx + sx * arm, cy + sy * 10);
+      ctx.stroke();
+    });
+
+    // 淡雅七层药师塔剪影水印
+    if (watermarkColor) {
+      ctx.strokeStyle = watermarkColor;
+      ctx.lineWidth = 2;
+      const cx = W / 2;
+      const topY = H * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(cx, topY - 46);
+      ctx.lineTo(cx, topY);
+      for (let i = 0; i < 7; i++) {
+        const y = topY + i * 34;
+        const halfW = 36 + i * 16;
+        ctx.moveTo(cx - halfW, y + 12);
+        ctx.quadraticCurveTo(cx, y - 4, cx + halfW, y + 12);
+        ctx.lineTo(cx - halfW, y + 12);
+        ctx.rect(cx - halfW * 0.56, y + 12, halfW * 1.12, 22);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   async function exportKeepsakePng() {
     showToast('正在绘制高清祈福纪念卡…', 3000);
     const W = 900;
@@ -720,13 +859,14 @@
       ctx.fill();
     }
 
-    // 双层金框
+    // 双层金框与回纹角饰
     ctx.strokeStyle = '#dfaf52';
     ctx.lineWidth = 4;
     ctx.strokeRect(26, 26, W - 52, H - 52);
     ctx.strokeStyle = 'rgba(250, 225, 165, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(38, 38, W - 76, H - 76);
+    drawOrnateFrame(ctx, W, H, '#f4d58d', 'rgba(250, 225, 165, 0.05)', 38);
 
     const m = siteData.meta || {};
     const pf = siteData.photoFrame || {};
@@ -868,8 +1008,16 @@
       $('btnSpawnMoreLanterns').addEventListener('click', () => {
         audio.ensureContext();
         audio.playBronzeBell(1.42, 0.5);
-        if (scene3d) scene3d.triggerSkyLanterns(true);
-        showToast('又一盏心灯随风升空 🏮');
+        const wishText = getActiveWishText(wishLanternCursor % 3);
+        wishLanternCursor += 1;
+        if (scene3d) {
+          scene3d.triggerSkyLanterns(true);
+          if (typeof scene3d.spawnWishLantern === 'function') {
+            scene3d.spawnWishLantern(wishText);
+          }
+        }
+        const shortWish = Array.from(wishText).slice(0, 8).join('');
+        showToast(`「${shortWish}」随天灯升空 🏮`);
       });
     }
 
@@ -898,12 +1046,40 @@
       $('btnGoFortune').addEventListener('click', () => setStage('fortune'));
     }
 
+    if ($('btnShareLink')) {
+      $('btnShareLink').addEventListener('click', async () => {
+        const url = `${global.location.origin}${global.location.pathname}`;
+        let copied = false;
+        try {
+          if (global.navigator && global.navigator.clipboard && global.navigator.clipboard.writeText) {
+            await global.navigator.clipboard.writeText(url);
+            copied = true;
+          }
+        } catch (_) {}
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = url;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand('copy');
+            ta.remove();
+          } catch (_) {}
+        }
+        showToast(copied ? '网址已复制，快分享给朋友们吧！' : '请直接复制浏览器地址栏链接分享', 2800);
+      });
+    }
+
     if ($('btnReplayRitual')) {
       $('btnReplayRitual').addEventListener('click', () => {
         global.clearUserWishes();
         userWishes = loadOrInitWishes();
         litMaxTier = 0;
         viewingTier = 1;
+        wishLanternCursor = 0;
+        launchedFinaleWishes = false;
         if (scene3d) scene3d.setLitUpTo(0);
         applyMetaToDOM();
         setStage('bell');
@@ -996,6 +1172,7 @@
     ctx.strokeStyle = 'rgba(130, 22, 18, 0.32)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(62, 70, W - 124, H - 140);
+    drawOrnateFrame(ctx, W, H, '#c88c34', 'rgba(130, 22, 18, 0.055)', 62);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#8b1713';
@@ -1225,6 +1402,88 @@
     });
   }
 
+  function setupAdminVisibility(params) {
+    const editBtn = $('editBtn');
+    if (!editBtn) return;
+
+    const host = (global.location && global.location.hostname) || '';
+    const isLocal =
+      global.location.protocol === 'file:' ||
+      host === '127.0.0.1' ||
+      host === 'localhost' ||
+      host === '::1';
+    const inIframe = (() => {
+      try {
+        return global.self !== global.top;
+      } catch (_) {
+        return true;
+      }
+    })();
+    const hasAdminFlag = params.get('admin') === '1' || params.get('edit') === '1';
+    editBtn.hidden = !(isLocal || inIframe || hasAdminFlag);
+
+    // 线上访问时连点左上角品牌 5 次即可秘密唤出编辑与导出入口
+    const brand = $('topBrand');
+    if (brand && editBtn.hidden) {
+      let clicks = 0;
+      let timer = null;
+      brand.addEventListener('click', () => {
+        clicks += 1;
+        if (timer) global.clearTimeout(timer);
+        timer = global.setTimeout(() => {
+          clicks = 0;
+        }, 2500);
+        if (clicks >= 5) {
+          clicks = 0;
+          editBtn.hidden = false;
+          showToast('已解锁编辑与导出入口');
+        }
+      });
+    }
+  }
+
+  function bindKeyboardShortcuts() {
+    global.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const modal = $('quickEditModal');
+      if (modal && !modal.hidden) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeQuickEditModal();
+        }
+        return;
+      }
+
+      if (e.key === ' ' || e.key === 'Spacebar') {
+        if (tag === 'BUTTON') return;
+        if (currentStage === 'bell' && $('bellTrigger') && $('bellTrigger')._strikeBell) {
+          e.preventDefault();
+          $('bellTrigger')._strikeBell();
+        } else if (currentStage === 'pagoda') {
+          e.preventDefault();
+          igniteNextTier();
+        } else if (currentStage === 'fortune') {
+          e.preventDefault();
+          shakeAndDrawFortune();
+        }
+      } else if (currentStage === 'pagoda' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (litMaxTier < 1) return;
+        e.preventDefault();
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const maxReach = Math.min(7, litMaxTier);
+        const nextTier = Math.max(1, Math.min(maxReach, viewingTier + delta));
+        if (nextTier !== viewingTier) {
+          viewingTier = nextTier;
+          if (scene3d) scene3d.focusOnTier(viewingTier);
+          audio.playBronzeBell(0.85 + viewingTier * 0.08, 0.4);
+          renderPagodaTierUI();
+        }
+      }
+    });
+  }
+
   function init() {
     audio.onStateChange = updateAudioButtons;
     updateAudioButtons({
@@ -1234,19 +1493,46 @@
       zenActive: audio.zenActive
     });
 
+    const loaderBar = $('modelLoaderBar');
+    const loaderText = $('modelLoaderText');
+    const loaderFill = $('modelLoaderFill');
+    const finishLoader = (text) => {
+      if (loaderText && text) loaderText.textContent = text;
+      if (loaderFill) loaderFill.style.width = '100%';
+      if (loaderBar) {
+        global.setTimeout(() => {
+          loaderBar.classList.add('is-done');
+        }, 420);
+        global.setTimeout(() => {
+          loaderBar.hidden = true;
+        }, 1000);
+      }
+    };
+
     const stageHost = $('scene3d');
     if (stageHost && global.JimingPagodaScene) {
       const glbSrc = (siteData.model && siteData.model.glbSrc) || 'assets/models/jiming-temple.glb';
       scene3d = new global.JimingPagodaScene(stageHost, {
         glbSrc,
+        onProgress: (ratio) => {
+          const pct = Math.max(8, Math.min(99, Math.round((ratio || 0) * 100)));
+          if (loaderFill) loaderFill.style.width = `${pct}%`;
+          if (loaderText) loaderText.textContent = `正在唤醒鸡鸣寺微缩庭院 · ${pct}%`;
+        },
         onStatus: (status) => {
           if (status === 'ready') {
-            showToast('鸡鸣寺 3D 微缩场景加载完成', 1800);
+            finishLoader('鸡鸣寺微缩庭院已就位');
+          } else if (status === 'fallback') {
+            finishLoader('已切换至轻量化星光宝塔');
           }
         }
       });
+    } else if (loaderBar) {
+      loaderBar.hidden = true;
     }
 
+    const params = new URLSearchParams(global.location.search);
+    setupAdminVisibility(params);
     applyMetaToDOM();
     bindTopAndModalControls();
     bindBellStage();
@@ -1255,9 +1541,9 @@
     bindFinaleStage();
     bindFortuneStage();
     bindShakeListener();
+    bindKeyboardShortcuts();
     bindStudioBridge();
 
-    const params = new URLSearchParams(global.location.search);
     const initialStage = params.get('stage');
     if (initialStage) {
       if (initialStage === 'pagoda') {

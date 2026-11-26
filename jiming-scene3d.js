@@ -21,18 +21,31 @@
       this.lanternTassels = [];
       this.incenseSmoke = [];
       this.treeCrowns = [];
-      this.burnerEmberLight = null;
+      this.skyClouds = [];
+      this.ignitionSparks = [];
+      this.sparkPoints = null;
+      this.sparkGeo = null;
+      this.starField = null;
+      this.tierPickMesh = null;
+
+      this.pagodaLowerLight = null;
+      this.pagodaUpperLight = null;
       this.courtyardLight = null;
+      this.leftSakuraLight = null;
+      this.rightSakuraLight = null;
       this.spireOrb = null;
       this.spireBeam = null;
       this.goldDust = null;
       this.sakuraPetals = null;
       this.skyLanterns = [];
+      this.wishLanterns = [];
       this.skyLanternActive = false;
 
       this.towerCenterX = 0;
       this.towerCenterZ = 0;
       this.hasLoadedGlb = false;
+      this.glbFadeProgress = 1;
+      this.isFadingInGlb = false;
 
       this.litMaxTier = 0;
       this.targetCamY = 5.4;
@@ -42,6 +55,9 @@
       this.currentCamZ = 16.2;
       this.currentLookY = 4.6;
 
+      this.autoYaw = 0;
+      this.autoRotatePaused = false;
+      this.lastInteractAt = -10;
       this.userYawOffset = 0;
       this.targetYawOffset = 0;
       this.userPitchOffset = 0;
@@ -54,7 +70,11 @@
       this.dragStartY = 0;
       this.dragStartYaw = 0;
       this.dragStartPitch = 0;
+      this.activePointers = new Map();
+      this.prevPinchDist = 0;
+      this.wasMultiTouch = false;
 
+      this.raycaster = this.THREE ? new this.THREE.Raycaster() : null;
       this.stageMode = 'bell';
       this.clock = null;
       this.rafId = 0;
@@ -116,6 +136,7 @@
 
       this._setupLights();
       this._buildMoonBackdrop();
+      this._buildDistantMountains();
       this._buildProceduralFallback();
       this._buildTierLightFX();
       this._buildCourtyardHeroDetails();
@@ -157,6 +178,51 @@
       this.scene.add(rimLight);
     }
 
+    _createMoonTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(128, 128, 118, 0, Math.PI * 2);
+      ctx.clip();
+
+      const grad = ctx.createRadialGradient(104, 102, 12, 128, 128, 122);
+      grad.addColorStop(0, '#fffdf2');
+      grad.addColorStop(0.55, '#fce9be');
+      grad.addColorStop(0.88, '#e8c481');
+      grad.addColorStop(1, '#c8954d');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // 细腻月海阴影纹理
+      const maria = [
+        [96, 88, 34, 24, -0.35],
+        [148, 104, 28, 20, 0.25],
+        [114, 148, 40, 22, 0.15],
+        [164, 152, 22, 16, -0.2],
+        [78, 134, 20, 14, 0.4]
+      ];
+      ctx.fillStyle = 'rgba(176, 132, 74, 0.14)';
+      maria.forEach(([x, y, rx, ry, rot]) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+
+      const tex = new this.THREE.CanvasTexture(canvas);
+      tex.encoding = this.THREE.sRGBEncoding;
+      return tex;
+    }
+
     _buildMoonBackdrop() {
       const THREE = this.THREE;
       const moonTex = this._createGlowTexture(
@@ -168,25 +234,130 @@
         new THREE.SpriteMaterial({
           map: moonTex,
           transparent: true,
-          opacity: 0.44,
+          opacity: 0.48,
           depthWrite: false
         })
       );
-      moonHalo.position.set(4.6, 11.2, -16);
-      moonHalo.scale.set(14, 14, 1);
+      moonHalo.position.set(4.8, 11.4, -17.5);
+      moonHalo.scale.set(16, 16, 1);
       this.scene.add(moonHalo);
 
+      const moonDiscTex = this._createMoonTexture();
       const moonCore = new THREE.Mesh(
-        new THREE.CircleGeometry(1.15, 32),
+        new THREE.CircleGeometry(1.38, 36),
         new THREE.MeshBasicMaterial({
-          color: 0xfff1cf,
+          map: moonDiscTex,
           transparent: true,
-          opacity: 0.56,
+          opacity: 0.88,
           fog: false
         })
       );
-      moonCore.position.set(4.6, 11.2, -16.2);
+      moonCore.position.set(4.8, 11.4, -17.8);
       this.scene.add(moonCore);
+
+      // 层次夜空星穹
+      const starCount = 240;
+      const starPos = new Float32Array(starCount * 3);
+      const starCol = new Float32Array(starCount * 3);
+      const rand = this._createSeededRandom(20261126);
+      const palette = [
+        new THREE.Color(0xfff5d6),
+        new THREE.Color(0xffe0a3),
+        new THREE.Color(0xffd6de),
+        new THREE.Color(0xf8eee0)
+      ];
+      for (let i = 0; i < starCount; i++) {
+        const theta = rand() * Math.PI * 2;
+        const r = 34 + rand() * 20;
+        starPos[i * 3] = Math.cos(theta) * r;
+        starPos[i * 3 + 1] = 2.0 + rand() * 32;
+        starPos[i * 3 + 2] = Math.sin(theta) * r;
+        const col = palette[Math.floor(rand() * palette.length)];
+        starCol[i * 3] = col.r;
+        starCol[i * 3 + 1] = col.g;
+        starCol[i * 3 + 2] = col.b;
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+      const starTex = this._createGlowTexture(
+        'rgba(255, 250, 235, 1)',
+        'rgba(255, 224, 156, 0.4)',
+        'rgba(255, 224, 156, 0)'
+      );
+      this.starField = new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({
+          size: 0.42,
+          map: starTex,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          fog: false
+        })
+      );
+      this.scene.add(this.starField);
+    }
+
+    _buildDistantMountains() {
+      const THREE = this.THREE;
+      const layers = [
+        { radius: 26.5, height: 6.4, baseY: -0.6, color: 0x260709, phase: 0.3, amp: 1.55 },
+        { radius: 34.5, height: 8.2, baseY: -0.2, color: 0x170305, phase: 1.7, amp: 2.15 }
+      ];
+      layers.forEach((cfg) => {
+        const geo = new THREE.CylinderGeometry(cfg.radius, cfg.radius * 1.05, cfg.height, 72, 1, true);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          if (y > 0) {
+            const ang = Math.atan2(pos.getZ(i), pos.getX(i));
+            const ridge =
+              Math.sin(ang * 3 + cfg.phase) * cfg.amp +
+              Math.cos(ang * 5 - cfg.phase * 1.4) * (cfg.amp * 0.55) +
+              Math.sin(ang * 9 + cfg.phase * 2.1) * (cfg.amp * 0.25);
+            pos.setY(i, y + ridge);
+          }
+        }
+        geo.computeVertexNormals();
+        const mat = new THREE.MeshBasicMaterial({
+          color: cfg.color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92
+        });
+        const ring = new THREE.Mesh(geo, mat);
+        ring.position.y = cfg.baseY;
+        this.scene.add(ring);
+      });
+
+      // 远空漂浮夜云薄岚
+      const cloudTex = this._createGlowTexture(
+        'rgba(182, 92, 74, 0.28)',
+        'rgba(128, 42, 34, 0.14)',
+        'rgba(45, 8, 8, 0)'
+      );
+      [
+        { x: -10, y: 9.2, z: -20, sx: 14, sy: 3.4, speed: 0.18 },
+        { x: 3.5, y: 11.0, z: -23, sx: 16, sy: 3.8, speed: 0.13 },
+        { x: 11, y: 8.4, z: -19, sx: 12, sy: 3.0, speed: 0.22 }
+      ].forEach((c) => {
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: cloudTex,
+            transparent: true,
+            opacity: 0.42,
+            depthWrite: false,
+            fog: false
+          })
+        );
+        sp.position.set(c.x, c.y, c.z);
+        sp.scale.set(c.sx, c.sy, 1);
+        this.scene.add(sp);
+        this.skyClouds.push({ sprite: sp, speed: c.speed, baseX: c.x });
+      });
     }
 
     // 轻量程序化七层塔：作为 GLB 加载完成前的瞬时占位与断网兜底
@@ -317,10 +488,30 @@
       this.tierFXGroup = new THREE.Group();
       this.pagodaGroup.add(this.tierFXGroup);
 
-      // 一念堂门前红灯笼与香炉常亮暖光
-      this.courtyardLight = new THREE.PointLight(0xff8e3c, 1.25, 8.5, 1.6);
-      this.courtyardLight.position.set(0, 1.85, 2.5);
+      // 主光合并：前院一念堂与宝鼎暖光 + 上下两盏宝塔共享动态点光源（全场景总计 ≤ 5 盏点光源）
+      this.courtyardLight = new THREE.PointLight(0xff8e3c, 1.28, 9.5, 1.5);
+      this.courtyardLight.position.set(0.05, 1.75, 3.1);
       this.pagodaGroup.add(this.courtyardLight);
+
+      this.pagodaLowerLight = new THREE.PointLight(0xffba52, 0, 10.5, 1.5);
+      this.pagodaLowerLight.position.set(0, 3.6, 2.2);
+      this.tierFXGroup.add(this.pagodaLowerLight);
+
+      this.pagodaUpperLight = new THREE.PointLight(0xffd275, 0, 11.5, 1.5);
+      this.pagodaUpperLight.position.set(0, 7.2, 2.2);
+      this.tierFXGroup.add(this.pagodaUpperLight);
+
+      // 隐形塔身点选辅助圆柱（用于第二幕 3D 直接点选塔层）
+      this.tierPickMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.15, 2.55, 7.2, 12),
+        new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false
+        })
+      );
+      this.tierPickMesh.position.set(0, 5.9, 0);
+      this.tierFXGroup.add(this.tierPickMesh);
 
       const lanternGlowTex = this._createGlowTexture(
         'rgba(255, 244, 196, 0.96)',
@@ -346,16 +537,7 @@
         fxGroup.position.set(0, y, 0);
         this.tierFXGroup.add(fxGroup);
 
-        // 1. 绕塔暖金色点光源（朝外略偏移至正面照亮实模外立面与檐下红柱）
-        const keyPoint = new THREE.PointLight(0xffbc54, 0, 5.8, 1.7);
-        keyPoint.position.set(0, 0.12, r * 0.72);
-        fxGroup.add(keyPoint);
-
-        const backPoint = new THREE.PointLight(0xff9f40, 0, 5.2, 1.7);
-        backPoint.position.set(0, 0.12, -r * 0.72);
-        fxGroup.add(backPoint);
-
-        // 2. 细腻金色心灯光环（贴合该层飞檐外缘）
+        // 1. 细腻金色心灯光环（贴合该层飞檐外缘）
         const ringMat = new THREE.MeshBasicMaterial({
           color: 0xffd982,
           transparent: true,
@@ -363,12 +545,12 @@
           blending: THREE.AdditiveBlending,
           depthWrite: false
         });
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.024, 8, 48), ringMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.026, 8, 48), ringMat);
         ring.rotation.x = Math.PI / 2;
         ring.position.y = -0.18;
         fxGroup.add(ring);
 
-        // 3. 4 盏环绕该层的微光心灯精灵
+        // 2. 4 盏环绕该层的微光心灯精灵
         const cornerOrbs = [];
         for (let c = 0; c < 4; c++) {
           const ang = (c * Math.PI) / 2 + Math.PI / 4;
@@ -381,12 +563,12 @@
           });
           const orb = new THREE.Sprite(orbMat);
           orb.position.set(Math.cos(ang) * (r * 0.92), -0.08, Math.sin(ang) * (r * 0.92));
-          orb.scale.set(0.68, 0.68, 1);
+          orb.scale.set(0.72, 0.72, 1);
           fxGroup.add(orb);
           cornerOrbs.push({ sprite: orb, baseY: -0.08, phase: c * 1.4 + i * 0.8 });
         }
 
-        // 4. 塔层暖光光晕
+        // 3. 塔层暖光光晕
         const auraSprite = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: auraTex,
@@ -396,20 +578,20 @@
             blending: THREE.AdditiveBlending
           })
         );
-        auraSprite.scale.set(r * 2.75, 2.2, 1);
+        auraSprite.scale.set(r * 2.85, 2.3, 1);
         fxGroup.add(auraSprite);
 
         this.tierEffects.push({
           tier: tierNum,
           centerY: y,
+          radius: r,
           group: fxGroup,
-          keyPoint,
-          backPoint,
           ringMat,
           cornerOrbs,
           auraSprite,
           targetIntensity: 0,
-          currentIntensity: 0
+          currentIntensity: 0,
+          pulse: 0
         });
       }
 
@@ -444,6 +626,70 @@
       this.spireBeam.position.set(0, 11.4, 0);
       this.spireBeam.scale.set(3.8, 7.6, 1);
       this.tierFXGroup.add(this.spireBeam);
+
+      this._buildIgnitionSparks(lanternGlowTex);
+    }
+
+    _buildIgnitionSparks(sparkTex) {
+      const THREE = this.THREE;
+      const count = 120;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3 + 1] = -99;
+        this.ignitionSparks.push({
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          life: 0,
+          maxLife: 1
+        });
+      }
+      this.sparkGeo = new THREE.BufferGeometry();
+      this.sparkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      this.sparkPoints = new THREE.Points(
+        this.sparkGeo,
+        new THREE.PointsMaterial({
+          size: 0.34,
+          map: sparkTex,
+          color: 0xffe49c,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      this.tierFXGroup.add(this.sparkPoints);
+    }
+
+    _emitTierBurst(tierNumber, count = 28) {
+      if (!this.sparkGeo || !this.ignitionSparks.length) return;
+      const idx = Math.max(0, Math.min(this.tierEffects.length - 1, (Number(tierNumber) || 1) - 1));
+      const tierObj = this.tierEffects[idx];
+      if (!tierObj) return;
+
+      const posArr = this.sparkGeo.attributes.position.array;
+      const baseY = tierObj.centerY;
+      const radius = tierObj.radius * 0.96;
+      let spawned = 0;
+
+      for (let i = 0; i < this.ignitionSparks.length && spawned < count; i++) {
+        const sp = this.ignitionSparks[i];
+        if (sp.life > 0) continue;
+        const ang = (spawned / count) * Math.PI * 2 + Math.random() * 0.45;
+        const r = radius * (0.82 + Math.random() * 0.25);
+        posArr[i * 3] = Math.cos(ang) * r;
+        posArr[i * 3 + 1] = baseY + (Math.random() - 0.5) * 0.24;
+        posArr[i * 3 + 2] = Math.sin(ang) * r;
+
+        const outSpeed = 0.55 + Math.random() * 0.95;
+        sp.vx = Math.cos(ang) * outSpeed - Math.sin(ang) * 0.38;
+        sp.vy = 1.2 + Math.random() * 1.9;
+        sp.vz = Math.sin(ang) * outSpeed + Math.cos(ang) * 0.38;
+        sp.maxLife = 0.85 + Math.random() * 0.65;
+        sp.life = sp.maxLife;
+        spawned++;
+      }
+      this.sparkGeo.attributes.position.needsUpdate = true;
     }
 
     // ---------------------------------------------------------
@@ -674,6 +920,74 @@
       return new this.THREE.CanvasTexture(canvas);
     }
 
+    _createSakuraPetalTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 64, 64);
+
+      const grad = ctx.createLinearGradient(32, 8, 32, 56);
+      grad.addColorStop(0, '#fff7fa');
+      grad.addColorStop(0.5, '#ffd0df');
+      grad.addColorStop(1, '#f094b2');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(32, 56);
+      ctx.bezierCurveTo(10, 44, 12, 18, 25, 11);
+      ctx.lineTo(32, 18);
+      ctx.lineTo(39, 11);
+      ctx.bezierCurveTo(52, 18, 54, 44, 32, 56);
+      ctx.closePath();
+      ctx.fill();
+
+      const tex = new this.THREE.CanvasTexture(canvas);
+      tex.encoding = this.THREE.sRGBEncoding;
+      return tex;
+    }
+
+    _createWishTagTexture(wishText) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 96);
+
+      const bg = ctx.createLinearGradient(0, 0, 0, 96);
+      bg.addColorStop(0, 'rgba(130, 22, 18, 0.92)');
+      bg.addColorStop(1, 'rgba(64, 10, 9, 0.92)');
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = 'rgba(246, 206, 120, 0.9)';
+      ctx.lineWidth = 3;
+
+      ctx.beginPath();
+      ctx.moveTo(18, 8);
+      ctx.lineTo(238, 8);
+      ctx.quadraticCurveTo(248, 8, 248, 18);
+      ctx.lineTo(248, 78);
+      ctx.quadraticCurveTo(248, 88, 238, 88);
+      ctx.lineTo(18, 88);
+      ctx.quadraticCurveTo(8, 88, 8, 78);
+      ctx.lineTo(8, 18);
+      ctx.quadraticCurveTo(8, 8, 18, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const chars = Array.from(String(wishText || '岁岁常相见').trim());
+      const clipped = chars.length > 11 ? chars.slice(0, 10).join('') + '…' : chars.join('');
+      ctx.fillStyle = '#ffebc0';
+      ctx.font = 'bold 24px "Songti SC", "Noto Serif SC", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(clipped, 128, 49);
+
+      const tex = new this.THREE.CanvasTexture(canvas);
+      tex.encoding = this.THREE.sRGBEncoding;
+      return tex;
+    }
+
     _buildCourtyardHeroDetails() {
       const THREE = this.THREE;
       this.courtyardHeroGroup = new THREE.Group();
@@ -722,8 +1036,82 @@
       // 4. 补全删树后的地面石板、苔藓花坛与后右黄墙灰瓦压顶
       this._buildCourtyardGroundAndWallPatches();
 
-      // 5. 庭院低矮错落立体古树、多色夜樱花簇与低矮花灌木
+      // 5. 庭院石灯笼 4 盏
+      this._buildCourtyardStoneLanterns(lanternGlowTex);
+
+      // 6. 庭院低矮错落立体古树、多色夜樱花簇与低矮花灌木
       this._buildCourtyardTrees();
+    }
+
+    _buildCourtyardStoneLanterns(glowTex) {
+      const THREE = this.THREE;
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0x807d77,
+        roughness: 0.88,
+        metalness: 0.04
+      });
+      const darkCapMat = new THREE.MeshStandardMaterial({
+        color: 0x57595e,
+        roughness: 0.82,
+        metalness: 0.06
+      });
+      const fireCoreMat = new THREE.MeshStandardMaterial({
+        color: 0xffe4a8,
+        emissive: 0xffa838,
+        emissiveIntensity: 1.15,
+        roughness: 0.35
+      });
+
+      const positions = [
+        { x: -1.68, y: 0.44, z: 3.45 },
+        { x: 1.72, y: 0.44, z: 3.45 },
+        { x: -1.92, y: 0.46, z: -2.25 },
+        { x: 1.96, y: 0.46, z: -2.35 }
+      ];
+
+      positions.forEach((p) => {
+        const g = new THREE.Group();
+        g.position.set(p.x, p.y, p.z);
+
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.08, 6), stoneMat);
+        base.position.y = 0.04;
+        g.add(base);
+
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.34, 6), stoneMat);
+        pole.position.y = 0.25;
+        g.add(pole);
+
+        const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 0.06, 6), stoneMat);
+        tray.position.y = 0.45;
+        g.add(tray);
+
+        const fireCore = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 6), fireCoreMat);
+        fireCore.position.y = 0.55;
+        g.add(fireCore);
+
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.13, 6), darkCapMat);
+        roof.position.y = 0.67;
+        g.add(roof);
+
+        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), darkCapMat);
+        finial.position.y = 0.75;
+        g.add(finial);
+
+        const halo = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowTex,
+            transparent: true,
+            opacity: 0.36,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          })
+        );
+        halo.position.y = 0.55;
+        halo.scale.set(0.75, 0.75, 1);
+        g.add(halo);
+
+        this.courtyardHeroGroup.add(g);
+      });
     }
 
     _buildRedLantern(x, y, z, glowTex, phase) {
@@ -881,9 +1269,22 @@
       ember.position.y = 0.785;
       g.add(ember);
 
-      this.burnerEmberLight = new THREE.PointLight(0xff7729, 0.95, 3.6, 1.8);
-      this.burnerEmberLight.position.set(0, 0.92, 0);
-      g.add(this.burnerEmberLight);
+      const emberHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this._createGlowTexture(
+            'rgba(255, 196, 108, 0.88)',
+            'rgba(255, 112, 36, 0.36)',
+            'rgba(180, 32, 8, 0)'
+          ),
+          transparent: true,
+          opacity: 0.56,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      emberHalo.position.set(0, 0.9, 0);
+      emberHalo.scale.set(1.05, 1.05, 1);
+      g.add(emberHalo);
 
       for (let p = 0; p < 6; p++) {
         const ang = (p * Math.PI) / 3;
@@ -1027,19 +1428,19 @@
         map: blossomTex,
         alphaTest: 0.24,
         side: THREE.DoubleSide,
-        roughness: 0.74,
+        roughness: 0.78,
         metalness: 0.02,
-        emissive: 0x451b26,
-        emissiveIntensity: 0.36
+        emissive: 0x3b1520,
+        emissiveIntensity: 0.2
       });
       const roseBlossomMat = new THREE.MeshStandardMaterial({
         map: roseBlossomTex,
         alphaTest: 0.24,
         side: THREE.DoubleSide,
-        roughness: 0.72,
+        roughness: 0.76,
         metalness: 0.02,
-        emissive: 0x4d1727,
-        emissiveIntensity: 0.38
+        emissive: 0x421222,
+        emissiveIntensity: 0.22
       });
       const foliageMat = new THREE.MeshStandardMaterial({
         map: foliageTex,
@@ -1223,17 +1624,13 @@
         shrubs: shrubSpecs.length
       };
 
-      const leftSakuraLight = new THREE.PointLight(0xffcad9, 0.78, 6.4, 1.7);
-      leftSakuraLight.position.set(-2.6, 2.25, 0.1);
-      this.courtyardHeroGroup.add(leftSakuraLight);
+      this.leftSakuraLight = new THREE.PointLight(0xffcad9, 0.8, 7.5, 1.6);
+      this.leftSakuraLight.position.set(-2.6, 2.25, -0.4);
+      this.courtyardHeroGroup.add(this.leftSakuraLight);
 
-      const rightSakuraLight = new THREE.PointLight(0xffcad9, 0.8, 6.4, 1.7);
-      rightSakuraLight.position.set(2.65, 2.25, 0.1);
-      this.courtyardHeroGroup.add(rightSakuraLight);
-
-      const backSakuraLight = new THREE.PointLight(0xffd4df, 0.58, 6.0, 1.7);
-      backSakuraLight.position.set(1.35, 2.2, -3.45);
-      this.courtyardHeroGroup.add(backSakuraLight);
+      this.rightSakuraLight = new THREE.PointLight(0xffcad9, 0.84, 8.2, 1.6);
+      this.rightSakuraLight.position.set(2.6, 2.25, -1.2);
+      this.courtyardHeroGroup.add(this.rightSakuraLight);
     }
 
     _flattenOldBurnerInWrapper(wrapper) {
@@ -1283,7 +1680,11 @@
         if (typeof this.options.onStatus === 'function') {
           this.options.onStatus('loading');
         }
-        const root = await global.JimingGLBLoader.load(input);
+        const onProgress =
+          typeof this.options.onProgress === 'function'
+            ? (ratio, loaded, total) => this.options.onProgress(ratio, loaded, total)
+            : null;
+        const root = await global.JimingGLBLoader.load(input, onProgress);
         if (this.disposed) return false;
 
         root.updateMatrixWorld(true);
@@ -1356,11 +1757,11 @@
           this.glbGroup.parent.remove(this.glbGroup);
         }
         this.glbGroup = wrapper;
+        this.glbGroup.scale.setScalar(0.96);
+        this.glbFadeProgress = 0;
+        this.isFadingInGlb = true;
         this.pagodaGroup.add(this.glbGroup);
 
-        if (this.proceduralGroup) {
-          this.proceduralGroup.visible = false;
-        }
         if (this.courtyardHeroGroup) {
           this.courtyardHeroGroup.visible = isDefaultDiorama;
         }
@@ -1410,7 +1811,7 @@
       );
       this.scene.add(this.goldDust);
 
-      const sakuraCount = 95;
+      const sakuraCount = 120;
       const sakPos = new Float32Array(sakuraCount * 3);
       for (let i = 0; i < sakuraCount; i++) {
         sakPos[i * 3] = (Math.random() - 0.5) * 16;
@@ -1419,18 +1820,14 @@
       }
       const sakGeo = new THREE.BufferGeometry();
       sakGeo.setAttribute('position', new THREE.BufferAttribute(sakPos, 3));
-      const sakTex = this._createGlowTexture(
-        'rgba(255, 214, 224, 0.95)',
-        'rgba(246, 174, 192, 0.45)',
-        'rgba(246, 174, 192, 0)'
-      );
+      const sakTex = this._createSakuraPetalTexture();
       this.sakuraPetals = new THREE.Points(
         sakGeo,
         new THREE.PointsMaterial({
-          size: 0.2,
+          size: 0.28,
           map: sakTex,
           transparent: true,
-          opacity: 0.68,
+          opacity: 0.85,
           depthWrite: false
         })
       );
@@ -1450,6 +1847,9 @@
         'rgba(242, 148, 56, 0.35)',
         'rgba(242, 148, 56, 0)'
       );
+      this._skyLanternGeo = bodyGeo;
+      this._skyLanternMat = lanternMat;
+      this._skyLanternGlowTex = glowTex;
 
       for (let i = 0; i < 36; i++) {
         const group = new THREE.Group();
@@ -1486,37 +1886,151 @@
       }
     }
 
+    _disposeWishLantern(item) {
+      if (!item) return;
+      if (item.group && item.group.parent) {
+        item.group.parent.remove(item.group);
+      }
+      if (item.haloMat) item.haloMat.dispose();
+      if (item.tagMat) {
+        if (item.tagMat.map) item.tagMat.map.dispose();
+        item.tagMat.dispose();
+      }
+    }
+
+    spawnWishLantern(wishText) {
+      if (!this.THREE || !this.scene || this.disposed) return;
+      const THREE = this.THREE;
+      while (this.wishLanterns.length >= 12) {
+        this._disposeWishLantern(this.wishLanterns.shift());
+      }
+
+      const group = new THREE.Group();
+      const bodyGeo = this._skyLanternGeo || new THREE.CylinderGeometry(0.18, 0.13, 0.34, 6, 1, false);
+      const bodyMat =
+        this._skyLanternMat ||
+        new THREE.MeshBasicMaterial({ color: 0xffd578, transparent: true, opacity: 0.94 });
+      group.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+      const haloMat = new THREE.SpriteMaterial({
+        map:
+          this._skyLanternGlowTex ||
+          this._createGlowTexture('rgba(255,232,165,0.9)', 'rgba(242,148,56,0.35)', 'rgba(242,148,56,0)'),
+        transparent: true,
+        opacity: 0.66,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.scale.set(1.15, 1.15, 1);
+      group.add(halo);
+
+      const tagTex = this._createWishTagTexture(wishText);
+      const tagMat = new THREE.SpriteMaterial({
+        map: tagTex,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false
+      });
+      const tag = new THREE.Sprite(tagMat);
+      tag.position.set(0, -0.46, 0);
+      tag.scale.set(1.65, 0.62, 1);
+      group.add(tag);
+
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 2.6 + Math.random() * 2.8;
+      group.position.set(Math.cos(ang) * rad, 1.4 + Math.random() * 1.1, Math.sin(ang) * rad + 0.8);
+      this.scene.add(group);
+
+      this.wishLanterns.push({
+        group,
+        haloMat,
+        tagMat,
+        baseX: group.position.x,
+        speed: 0.62 + Math.random() * 0.35,
+        swaySpeed: 0.7 + Math.random() * 0.5,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    _markInteracted() {
+      this.lastInteractAt = this.clock ? this.clock.getElapsedTime() : 0;
+    }
+
     _bindEvents() {
       const el = this.renderer && this.renderer.domElement;
       if (!el) return;
 
       el.addEventListener('pointerdown', (e) => {
-        this.isDragging = true;
-        this.dragStartX = e.clientX;
-        this.dragStartY = e.clientY;
-        this.dragStartYaw = this.targetYawOffset;
-        this.dragStartPitch = this.targetPitchOffset;
+        this._markInteracted();
+        this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (this.activePointers.size === 2) {
+          const pts = Array.from(this.activePointers.values());
+          this.prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          this.wasMultiTouch = true;
+          this.isDragging = false;
+          return;
+        }
+
+        if (this.activePointers.size === 1) {
+          this.wasMultiTouch = false;
+          this.isDragging = true;
+          this.dragStartX = e.clientX;
+          this.dragStartY = e.clientY;
+          this.dragStartYaw = this.targetYawOffset;
+          this.dragStartPitch = this.targetPitchOffset;
+        }
       });
 
       global.addEventListener('pointermove', (e) => {
+        if (this.activePointers.has(e.pointerId)) {
+          this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (this.activePointers.size === 2) {
+          const pts = Array.from(this.activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (this.prevPinchDist > 0) {
+            const deltaDist = dist - this.prevPinchDist;
+            this.targetZoomOffset = Math.max(
+              -5.0,
+              Math.min(5.5, this.targetZoomOffset - deltaDist * 0.025)
+            );
+          }
+          this.prevPinchDist = dist;
+          this._markInteracted();
+          return;
+        }
+
         if (!this.isDragging) return;
         const dx = e.clientX - this.dragStartX;
         const dy = e.clientY - this.dragStartY;
         this.targetYawOffset = this.dragStartYaw + dx * 0.0068;
         this.targetPitchOffset = Math.max(-1.6, Math.min(3.2, this.dragStartPitch + dy * 0.012));
+        this._markInteracted();
       });
 
-      global.addEventListener('pointerup', () => {
-        this.isDragging = false;
-      });
+      const releasePointer = (e) => {
+        this.activePointers.delete(e.pointerId);
+        if (this.activePointers.size < 2) {
+          this.prevPinchDist = 0;
+        }
+        if (this.activePointers.size === 0) {
+          this.isDragging = false;
+        }
+      };
+      global.addEventListener('pointerup', releasePointer);
+      global.addEventListener('pointercancel', releasePointer);
 
       el.addEventListener(
         'wheel',
         (e) => {
           if (this.stageMode !== 'pagoda' && this.stageMode !== 'finale') return;
           e.preventDefault();
+          this._markInteracted();
           this.targetZoomOffset = Math.max(
-            -4.2,
+            -5.0,
             Math.min(5.5, this.targetZoomOffset + e.deltaY * 0.0045)
           );
         },
@@ -1536,11 +2050,74 @@
       this.renderer.setSize(w, h);
     }
 
+    setAutoRotate(enabled) {
+      this.autoRotatePaused = !enabled;
+      return !this.autoRotatePaused;
+    }
+
+    setCameraPreset(preset) {
+      const isNarrow = (this.container.clientWidth || global.innerWidth) < 760;
+      this.targetPitchOffset = 0;
+      this.targetZoomOffset = 0;
+      this._markInteracted();
+
+      if (preset === 'courtyard') {
+        const currentTotalYaw = this.autoYaw + this.userYawOffset;
+        const delta = Math.atan2(Math.sin(-currentTotalYaw), Math.cos(-currentTotalYaw));
+        this.targetYawOffset = this.userYawOffset + delta;
+        this.targetCamY = 2.95;
+        this.targetCamZ = isNarrow ? 10.6 : 8.4;
+        this.targetLookY = 1.75;
+      } else if (preset === 'spire') {
+        this.targetCamY = 4.2;
+        this.targetCamZ = isNarrow ? 13.4 : 11.2;
+        this.targetLookY = 7.2;
+      } else {
+        this.targetCamY = 6.2;
+        this.targetCamZ = isNarrow ? 17.6 : 14.4;
+        this.targetLookY = 4.3;
+      }
+    }
+
+    pickTierFromClientPoint(clientX, clientY) {
+      if (!this.raycaster || !this.camera || !this.renderer || !this.tierPickMesh || !this.tierFXGroup) {
+        return null;
+      }
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const ndc = new this.THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      this.pagodaGroup.updateMatrixWorld(true);
+      this.raycaster.setFromCamera(ndc, this.camera);
+      const hits = this.raycaster.intersectObject(this.tierPickMesh, false);
+      if (!hits || !hits.length) return null;
+
+      const localPt = hits[0].point.clone();
+      this.tierFXGroup.worldToLocal(localPt);
+      let bestTier = 1;
+      let bestDist = Infinity;
+      for (let i = 0; i < this.tierEffects.length; i++) {
+        const d = Math.abs(localPt.y - this.tierEffects[i].centerY);
+        if (d < bestDist) {
+          bestDist = d;
+          bestTier = this.tierEffects[i].tier;
+        }
+      }
+      return bestTier;
+    }
+
     lightTier(tierNumber) {
+      const prevLit = this.litMaxTier;
       const n = Math.max(0, Math.min(7, Number(tierNumber) || 0));
       this.litMaxTier = Math.max(this.litMaxTier, n);
       this.tierEffects.forEach((t) => {
         t.targetIntensity = t.tier <= this.litMaxTier ? (t.tier === 7 ? 1.35 : 1.0) : 0.04;
+        if (t.tier > prevLit && t.tier <= this.litMaxTier) {
+          t.pulse = 1.0;
+          this._emitTierBurst(t.tier, t.tier === 7 ? 44 : 28);
+        }
       });
       if (this.litMaxTier >= 7) {
         this.triggerSkyLanterns(true);
@@ -1630,24 +2207,51 @@
       this.userPitchOffset += (this.targetPitchOffset - this.userPitchOffset) * Math.min(1, dt * 6);
       this.userZoomOffset += (this.targetZoomOffset - this.userZoomOffset) * Math.min(1, dt * 6);
 
-      if (this.pagodaGroup) {
-        // 沙盘模式轻微左右摆动或缓慢巡游（不拖动时保持正面一念堂朝向附近轻轻摇曳，或缓慢旋转观赏四面）
-        this.pagodaGroup.rotation.y = elapsed * 0.075 + this.userYawOffset;
+      if (!this.isDragging && !this.autoRotatePaused && elapsed - this.lastInteractAt > 6.0) {
+        this.autoYaw += dt * 0.068;
       }
 
-      const camLerp = Math.min(1, dt * 3.2);
+      if (this.pagodaGroup) {
+        this.pagodaGroup.rotation.y = this.autoYaw + this.userYawOffset;
+      }
+
+      // 真实 GLB 加载完成后的平滑缩放淡入与占位塔退场
+      if (this.isFadingInGlb && this.glbGroup) {
+        this.glbFadeProgress = Math.min(1, this.glbFadeProgress + dt * 1.55);
+        const ease = 1 - Math.pow(1 - this.glbFadeProgress, 3);
+        this.glbGroup.scale.setScalar(0.96 + ease * 0.04);
+        if (this.proceduralGroup) {
+          this.proceduralGroup.scale.setScalar(Math.max(0.01, 1 - ease * 0.99));
+          if (this.glbFadeProgress >= 1) {
+            this.proceduralGroup.visible = false;
+            this.proceduralGroup.scale.setScalar(1);
+          }
+        }
+        if (this.glbFadeProgress >= 1) {
+          this.isFadingInGlb = false;
+        }
+      }
+
+      const camLerp = Math.min(1, dt * 3.4);
       this.currentCamY += (this.targetCamY + this.userPitchOffset - this.currentCamY) * camLerp;
       this.currentCamZ += (this.targetCamZ + this.userZoomOffset - this.currentCamZ) * camLerp;
       this.currentLookY += (this.targetLookY - this.currentLookY) * camLerp;
       this.camera.position.set(0, Math.max(1.2, this.currentCamY), Math.max(5.5, this.currentCamZ));
       this.camera.lookAt(0, this.currentLookY, 0);
 
-      // 一念堂红灯笼香炉微光呼吸
+      // 一念堂红灯笼与香炉常亮暖光微呼吸
       if (this.courtyardLight) {
-        this.courtyardLight.intensity = 1.15 + Math.sin(elapsed * 2.8) * 0.16;
+        this.courtyardLight.intensity = 1.24 + Math.sin(elapsed * 2.8) * 0.16;
       }
-      if (this.burnerEmberLight) {
-        this.burnerEmberLight.intensity = 0.9 + Math.sin(elapsed * 4.4) * 0.18;
+
+      // 夜空繁星轻烁与远云缓慢漂浮
+      if (this.starField) {
+        this.starField.material.opacity = 0.68 + Math.sin(elapsed * 1.35) * 0.14;
+        this.starField.rotation.y = elapsed * 0.004;
+      }
+      for (let i = 0; i < this.skyClouds.length; i++) {
+        const cl = this.skyClouds[i];
+        cl.sprite.position.x = cl.baseX + Math.sin(elapsed * 0.06 + i * 2.1) * 3.2;
       }
 
       // 门前红灯笼穗子轻摆
@@ -1684,26 +2288,76 @@
         b.pivot.rotation.z = Math.sin(elapsed * 2.1 + b.phase) * 0.14;
       }
 
-      // 7 层心灯强度平滑插值（同时驱动真实 GLB 外环心灯 + 占位塔窗户）
+      // 7 层心灯强度、脉冲与两盏共享塔身动态点光源联动
+      let lowSumY = 0;
+      let lowSumW = 0;
+      let highSumY = 0;
+      let highSumW = 0;
+
       for (let i = 0; i < this.tierEffects.length; i++) {
         const fx = this.tierEffects[i];
         fx.currentIntensity += (fx.targetIntensity - fx.currentIntensity) * Math.min(1, dt * 4.5);
+        if (fx.pulse > 0) {
+          fx.pulse = Math.max(0, fx.pulse - dt * 1.25);
+        }
         const flicker = fx.targetIntensity > 0.2 ? 0.92 + Math.sin(elapsed * 3.6 + i * 1.1) * 0.08 : 1;
-        const val = fx.currentIntensity * flicker;
+        const val = fx.currentIntensity * flicker + fx.pulse * 0.65;
 
-        fx.keyPoint.intensity = val * 1.65;
-        fx.backPoint.intensity = val * 1.15;
-        fx.ringMat.opacity = val > 0.12 ? Math.min(0.68, val * 0.48) : 0;
-        fx.auraSprite.material.opacity = val > 0.12 ? 0.14 + val * 0.26 : 0.015;
+        if (i < 3 && fx.currentIntensity > 0.06) {
+          lowSumY += fx.centerY * val;
+          lowSumW += val;
+        } else if (i >= 3 && fx.currentIntensity > 0.06) {
+          highSumY += fx.centerY * val;
+          highSumW += val;
+        }
+
+        fx.ringMat.opacity = val > 0.12 ? Math.min(0.85, val * 0.5) : 0;
+        fx.auraSprite.material.opacity = val > 0.12 ? Math.min(0.62, 0.14 + val * 0.28) : 0.015;
 
         for (let c = 0; c < fx.cornerOrbs.length; c++) {
           const orb = fx.cornerOrbs[c];
-          orb.sprite.material.opacity = val > 0.12 ? Math.min(0.95, val * 0.85) : 0;
+          orb.sprite.material.opacity = val > 0.12 ? Math.min(0.98, val * 0.85) : 0;
           orb.sprite.position.y = orb.baseY + Math.sin(elapsed * 2.2 + orb.phase) * 0.08;
         }
 
         if (this.tiers[i]) {
           this.tiers[i].winMat.emissiveIntensity = 0.05 + val * 1.5;
+        }
+      }
+
+      if (this.pagodaLowerLight) {
+        const targetLowY = lowSumW > 0.05 ? lowSumY / lowSumW : 3.6;
+        const targetLowInt = lowSumW > 0.05 ? Math.min(2.4, 0.75 + lowSumW * 0.52) : 0;
+        this.pagodaLowerLight.position.y += (targetLowY - this.pagodaLowerLight.position.y) * Math.min(1, dt * 5);
+        this.pagodaLowerLight.intensity += (targetLowInt - this.pagodaLowerLight.intensity) * Math.min(1, dt * 5);
+      }
+      if (this.pagodaUpperLight) {
+        const targetHighY = highSumW > 0.05 ? highSumY / highSumW : 7.2;
+        const targetHighInt = highSumW > 0.05 ? Math.min(2.8, 0.8 + highSumW * 0.45) : 0;
+        this.pagodaUpperLight.position.y += (targetHighY - this.pagodaUpperLight.position.y) * Math.min(1, dt * 5);
+        this.pagodaUpperLight.intensity += (targetHighInt - this.pagodaUpperLight.intensity) * Math.min(1, dt * 5);
+      }
+
+      // 点灯瞬间飞升金色星火粒子
+      if (this.sparkGeo && this.ignitionSparks.length) {
+        const posArr = this.sparkGeo.attributes.position.array;
+        let dirty = false;
+        for (let i = 0; i < this.ignitionSparks.length; i++) {
+          const sp = this.ignitionSparks[i];
+          if (sp.life <= 0) continue;
+          sp.life -= dt;
+          if (sp.life <= 0) {
+            posArr[i * 3 + 1] = -99;
+          } else {
+            posArr[i * 3] += sp.vx * dt;
+            posArr[i * 3 + 1] += sp.vy * dt;
+            posArr[i * 3 + 2] += sp.vz * dt;
+            sp.vy -= 0.45 * dt;
+          }
+          dirty = true;
+        }
+        if (dirty) {
+          this.sparkGeo.attributes.position.needsUpdate = true;
         }
       }
 
@@ -1730,8 +2384,9 @@
       if (this.sakuraPetals) {
         const pos = this.sakuraPetals.geometry.attributes.position.array;
         for (let i = 0; i < pos.length; i += 3) {
-          pos[i + 1] -= dt * 0.45;
-          pos[i] += Math.sin(elapsed * 0.9 + i) * dt * 0.24;
+          pos[i + 1] -= dt * 0.48;
+          pos[i] += Math.sin(elapsed * 1.15 + i * 0.7) * dt * 0.36;
+          pos[i + 2] += Math.cos(elapsed * 0.85 + i * 0.5) * dt * 0.18;
           if (pos[i + 1] < -0.5) pos[i + 1] = 13.5;
         }
         this.sakuraPetals.geometry.attributes.position.needsUpdate = true;
@@ -1747,6 +2402,17 @@
         }
       }
 
+      // 载着友人心愿升空的祈福天灯
+      for (let i = this.wishLanterns.length - 1; i >= 0; i--) {
+        const wl = this.wishLanterns[i];
+        wl.group.position.y += dt * wl.speed;
+        wl.group.position.x = wl.baseX + Math.sin(elapsed * wl.swaySpeed + wl.phase) * 0.42;
+        if (wl.group.position.y > 15.5) {
+          this._disposeWishLantern(wl);
+          this.wishLanterns.splice(i, 1);
+        }
+      }
+
       this.renderer.render(this.scene, this.camera);
     }
 
@@ -1754,6 +2420,9 @@
       this.disposed = true;
       if (this.rafId) global.cancelAnimationFrame(this.rafId);
       if (this._resizeHandler) global.removeEventListener('resize', this._resizeHandler);
+      while (this.wishLanterns.length) {
+        this._disposeWishLantern(this.wishLanterns.pop());
+      }
       if (this.renderer) {
         this.renderer.dispose();
         if (this.renderer.domElement && this.renderer.domElement.parentNode) {

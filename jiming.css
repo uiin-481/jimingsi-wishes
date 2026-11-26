@@ -1,6 +1,6 @@
 @font-face {
   font-family: 'JimingHand';
-  src: url('assets/fonts/handwriting.ttf') format('truetype');
+  src: url('assets/fonts/handwriting.woff2') format('woff2');
   font-display: swap;
 }
 
@@ -45,7 +45,7 @@ body {
   inset: 0;
   z-index: 1;
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none;
 }
 #scene3d:active {
   cursor: grabbing;
@@ -213,17 +213,73 @@ body {
   position: absolute;
   inset: 0;
   padding: 58px 14px max(16px, env(safe-area-inset-bottom));
-  display: none;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.45s ease;
+  visibility: hidden;
+  transform: translateY(14px);
+  transition:
+    opacity 0.42s ease,
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.42s ease;
+}
+.stage-panel:not(.is-active),
+.stage-panel:not(.is-active) * {
+  pointer-events: none !important;
 }
 .stage-panel.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+/* 3D 模型加载进度浮条 */
+.model-loader-bar {
+  position: fixed;
+  top: max(56px, calc(env(safe-area-inset-top) + 48px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
   display: flex;
   flex-direction: column;
-  opacity: 1;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 16px 9px;
+  border-radius: 999px;
+  background: rgba(29, 5, 5, 0.78);
+  border: 1px solid rgba(235, 191, 102, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+.model-loader-bar span:first-child {
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  color: rgba(250, 225, 165, 0.9);
+  white-space: nowrap;
+}
+.loader-track {
+  width: 148px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(250, 225, 165, 0.16);
+  overflow: hidden;
+}
+.loader-track i {
+  display: block;
+  width: 8%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e0a73c, #fff0ba);
+  transition: width 0.2s ease;
+}
+.model-loader-bar.is-done {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-8px);
 }
 
 /* 通用金红按钮 */
@@ -546,10 +602,45 @@ body {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 
+.pagoda-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.view-chip {
+  border: 1px solid rgba(235, 191, 102, 0.34);
+  background: rgba(34, 6, 6, 0.68);
+  color: rgba(250, 225, 165, 0.85);
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: all 0.2s ease;
+}
+.view-chip:hover {
+  border-color: rgba(250, 225, 165, 0.72);
+  color: #fff3d1;
+}
+.view-chip.is-active {
+  background: rgba(223, 175, 82, 0.28);
+  border-color: var(--gold-bright);
+  color: #fff5d8;
+  box-shadow: 0 0 10px rgba(242, 189, 86, 0.25);
+}
+
 .pagoda-bottom-dock {
   width: 100%;
   max-width: 480px;
   pointer-events: auto;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.pagoda-bottom-dock.is-collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(28px);
 }
 
 .tier-card {
