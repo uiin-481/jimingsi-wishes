@@ -34,7 +34,7 @@
         if (typeof onProgress !== 'function') return;
         const total = e && e.lengthComputable ? Number(e.total) || 0 : 0;
         const loaded = (e && Number(e.loaded)) || 0;
-        const ratio = total > 0 ? Math.min(0.99, loaded / total) : Math.min(0.95, loaded / 6300000);
+        const ratio = total > 0 ? Math.min(0.99, loaded / total) : Math.min(0.95, loaded / 2330000);
         onProgress(ratio, loaded, total);
       };
 
@@ -89,7 +89,7 @@
               chunks.push(value);
               loaded += value.byteLength;
               if (typeof onProgress === 'function') {
-                const ratio = total > 0 ? Math.min(1, loaded / total) : Math.min(0.95, loaded / 6300000);
+                const ratio = total > 0 ? Math.min(1, loaded / total) : Math.min(0.95, loaded / 2330000);
                 onProgress(ratio, loaded, total);
               }
             }

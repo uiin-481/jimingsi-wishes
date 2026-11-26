@@ -595,7 +595,7 @@
         pendingGlbFile = null;
         siteData.model = {
           glbSrc: 'assets/models/jiming-temple.glb',
-          customName: '鸡鸣寺微缩庭院 (5.96MB 优化版)'
+          customName: '鸡鸣寺微缩庭院 (2.22MB 极速版)'
         };
         renderAudioFields();
         syncPreview(true);

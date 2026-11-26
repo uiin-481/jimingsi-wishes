@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2d0606">
   <meta name="description" content="03 鸡鸣寺 · 愿有回响 · 心灯长明 3D 互动祈福纪念网站">
   <title>03 雞鳴寺 · 愿有回响 | 心燈長明</title>
-  <link rel="stylesheet" href="jiming.css?v=20261126b">
+  <link rel="stylesheet" href="jiming.css?v=20261126c">
 </head>
 <body>
   <!-- 全屏 3D 药师塔与和光同尘粒子舞台 -->
@@ -57,7 +57,7 @@
       <div class="bell-hero">
         <div class="plaque-wrap">
           <div class="plaque-frame">
-            <img src="assets/img/lotus-top.png" alt="" class="lotus-top-art art-gold-on-red">
+            <img src="assets/img/lotus-top.png" alt="" class="lotus-top-art art-gold-on-red" decoding="async">
             <div class="plaque-badge" id="plaqueText">鷄鳴香海</div>
           </div>
         </div>
@@ -68,12 +68,12 @@
             <span></span><span></span><span></span><span></span>
           </div>
           <div id="bellRipples" class="bell-ripples" aria-hidden="true"></div>
-          <img src="assets/img/incense.png" alt="" class="incense-art art-gold-on-red" aria-hidden="true">
-          <img src="assets/img/bell-white.png" alt="青铜风铃" class="bell-art art-white-screen">
+          <img src="assets/img/incense.png" alt="" class="incense-art art-gold-on-red" aria-hidden="true" decoding="async">
+          <img src="assets/img/bell-white.png" alt="青铜风铃" class="bell-art art-white-screen" fetchpriority="high" decoding="async">
         </button>
 
         <div class="bell-title-block">
-          <img src="assets/img/sub-tapwish.png" alt="轻触 许愿" class="tapwish-art art-gold-on-red">
+          <img src="assets/img/sub-tapwish.png" alt="轻触 许愿" class="tapwish-art art-gold-on-red" decoding="async">
           <p class="tap-hint" id="bellTapHint">轻触风铃 · 或摇晃手机叩响许愿</p>
           <p class="bell-subquote">「 风过铜铃响，一念起，药师塔心灯为你而明 」</p>
         </div>
@@ -91,7 +91,7 @@
     <section id="stage-pagoda" class="stage-panel" aria-label="第二幕 点亮药师塔">
       <div class="pagoda-overlay">
         <div class="pagoda-top-meta">
-          <img src="assets/img/sub-heguang.png" alt="和光同尘" class="heguang-art art-gold-on-red">
+          <img src="assets/img/sub-heguang.png" alt="和光同尘" class="heguang-art art-gold-on-red" loading="lazy" decoding="async">
           <div class="tier-progress" id="tierProgress" aria-label="药师塔七层心灯进度">
             <!-- JS 动态渲染 1..7 层灯珠 -->
           </div>
@@ -128,7 +128,7 @@
     <section id="stage-wishes" class="stage-panel" aria-label="第三幕 愿笺其叁">
       <div class="wishes-shell">
         <header class="wishes-header">
-          <img src="assets/img/sub-wish3.png" alt="愿笺其叁" class="wish3-art art-gold-on-red">
+          <img src="assets/img/sub-wish3.png" alt="愿笺其叁" class="wish3-art art-gold-on-red" loading="lazy" decoding="async">
           <p class="wishes-lead">写下此刻的三个心愿，盖上「愿」字金印，即可翻转听见我的回响</p>
           <div class="wishes-counter">已封存心愿：<strong id="wishesStampedCount">0</strong> / 3</div>
         </header>
@@ -169,9 +169,9 @@
 
             <!-- 复刻红色 PCB 背面顶部的莲花与主标题 -->
             <div class="ks-top">
-              <img src="assets/img/lotus-top.png" alt="" class="ks-lotus-top art-gold-on-red">
+              <img src="assets/img/lotus-top.png" alt="" class="ks-lotus-top art-gold-on-red" loading="lazy" decoding="async">
               <div class="ks-en" id="ksEnTitle">★ WISHES &amp; ECHOES ★</div>
-              <img src="assets/img/title-echoes.png" alt="愿有回响" class="ks-title-img art-gold-on-red">
+              <img src="assets/img/title-echoes.png" alt="愿有回响" class="ks-title-img art-gold-on-red" loading="lazy" decoding="async">
               <div class="ks-subtitle" id="ksSubtitle">和光同尘</div>
             </div>
 
@@ -198,7 +198,7 @@
                 <div class="ks-code" id="ksWishCode">愿笺其叁</div>
               </div>
               <div class="ks-seal-box">
-                <img src="assets/img/seal-yuan.png" alt="愿" class="ks-seal-img">
+                <img src="assets/img/seal-yuan.png" alt="愿" class="ks-seal-img" loading="lazy" decoding="async">
               </div>
             </div>
 
@@ -319,11 +319,8 @@
   <!-- 全局轻提示 -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/vendor/three-r128.min.js"></script>
-  <script src="jiming-data.js?v=20261126b"></script>
-  <script src="jiming-audio.js?v=20261126b"></script>
-  <script src="jiming-glb-loader.js?v=20261126b"></script>
-  <script src="jiming-scene3d.js?v=20261126b"></script>
-  <script src="jiming-app.js?v=20261126b"></script>
+  <script defer src="jiming-data.js?v=20261126c"></script>
+  <script defer src="jiming-audio.js?v=20261126c"></script>
+  <script defer src="jiming-app.js?v=20261126c"></script>
 </body>
 </html>
